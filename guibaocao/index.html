@@ -123,11 +123,11 @@ async function shot(f,ncc){
   var blob;
   try{blob=await w.htmlToImage.toBlob(node,opt)}catch(e){opt.skipFonts=true;blob=await w.htmlToImage.toBlob(node,opt)}
   var txt=function(sel){var e=d.querySelector(sel);return e?e.textContent.replace(/\s+/g,' ').trim():''};
-  return {img:new File([blob],slug(ncc)+'_'+DATE+'.png',{type:'image/png'}),kpis:txt('#kpis'),prov:txt('#prov'),range:txt('#rangeText'),snap:txt('#snap')};
+  var K={};d.querySelectorAll('#kpis .kpi').forEach(function(e){var l=e.querySelector('.lab'),n=e.querySelector('.num');if(l&&n)K[l.textContent.trim()]=parseInt(n.textContent,10)||0});
+  return {img:new File([blob],slug(ncc)+'_'+DATE+'.png',{type:'image/png'}),K:K,prov:txt('#prov'),range:txt('#rangeText'),snap:txt('#snap')};
 }
 function message(ncc,k,s){
-  var g=function(re){var m=re.exec(s.kpis);return m?+m[1]:0};
-  var bk=g(/PO đã booking\s*(\d+)/),nh=g(/PO đã nhận\s*(\d+)/),gi=g(/PO đã giao\s*(\d+)/),tc=g(/Tổng chứng từ\s*(\d+)/);
+  var K=s.K||{},bk=K['PO đã booking']||0,nh=K['PO đã nhận']||0,gi=K['PO đã giao']||0,tc=K['Tổng chứng từ']||0;
   var ht=(/Hoàn tất giao hàng\s*(\d+)/.exec(s.prov)||[0,0])[1]*1;
   var m=/(\d{2}\/\d{2}\/\d{4})\s*đến\s*(\d{2}\/\d{2}\/\d{4})/.exec(s.range)||['','',''];
   return 'Kính gửi Quý đối tác '+ncc+'\nDịch vụ Kho vận gửi báo cáo đơn hàng 30 ngày gần nhất, từ '+m[1]+' đến '+m[2]+':\n'
