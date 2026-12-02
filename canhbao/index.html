@@ -371,6 +371,18 @@ function buildSoonWb(wb){
 $('xSoon').addEventListener('click',function(){save('Tong_sap_tre_leadtime_'+stamp()+'.xlsx',buildSoonWb)});
 // Cho lịch chạy tự động (máy TIENDUONG): lấy tin nhắn + file tổng sắp trễ dạng base64, không tải file về máy
 window.__cbReady=function(){return !!ALL.length};
+// Tin nhắn cảnh báo leadtime cho lịch chạy tự động (gửi My Phone) – không hiện trên trang. Luôn: tất cả NCC, 30 ngày booking gần nhất.
+function in30(o){var a=new Date(TODAY.getTime()-29*DAY);return o.b>=a&&o.b<=TODAY}
+window.__cbMsg=function(){var S=nccStats(billUnits(ALL.filter(in30))),t=fd(TODAY);
+  var L=['Em Chào Anh/Chị.','Đại Diện Kho Vận Miền Hồ Chí Minh em gửi Anh/Chị cảnh báo đơn trễ LeadTime'];
+  S.forEach(function(x,i){L.push((i+1)+'/ Đối tác '+x.n+' :','* Chứng từ còn 2 ngày đến LeadTime : '+x.d2+' chứng từ','* Chứng từ còn 1 ngày đến LeadTime : '+x.d1+' chứng từ',
+    '* Chứng từ đến hạn LeadTime trong hôm nay ('+t+') : '+x.d0+' chứng từ','* Chứng từ đã trễ LeadTime : '+x.late+' chứng từ',
+    '* Đánh giá chất lượng dịch vụ : '+(x.q==null?'chưa có chứng từ đến hạn':pct(x.q)+' (tỉ lệ đúng LeadTime)'),'* Kho trung tâm phát cuối cần theo dõi : '+(x.top?x.top.n:'không có'),'')});
+  L.push('Trân Trọng.');return L.join('\n')};
+window.__cbRelay=function(){var keep={per:state.per,ncc:state.ncc};state.per='30';state.ncc='';
+  return __cbExport().then(function(x){state.per=keep.per;state.ncc=keep.ncc;
+    var post=function(o){return fetch(API,{method:'POST',body:JSON.stringify(Object.assign({k:A},o))}).then(function(r){return r.json()})};
+    return post({op:'relayBegin'}).then(function(){return post({op:'relayPut',i:0,item:{ncc:'CẢNH BÁO LEADTIME',group:'',text:__cbMsg(),img:'',imgName:'',xlsx:x.b64,xlsxName:x.name}})})})};
 window.__cbExport=function(){return needXLSX().then(function(){var wb=XLSX.utils.book_new();buildSoonWb(wb);
   var d=TODAY;return{name:'Tong_sap_tre_leadtime_'+('0'+d.getDate()).slice(-2)+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+d.getFullYear()+'.xlsx',b64:XLSX.write(wb,{bookType:'xlsx',type:'base64'})}})};
 $('xView').addEventListener('click',function(){save('Canh_bao_dang_loc_'+stamp()+'.xlsx',function(wb){XLSX.utils.book_append_sheet(wb,sheetOf(VIEW),'Danh sách')})});
