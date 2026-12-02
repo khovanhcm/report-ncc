@@ -353,6 +353,9 @@ function refreshAfterImport() {
   ScriptApp.getProjectTriggers().forEach(function (t) {
     if (t.getHandlerFunction() === 'refreshAfterImport') ScriptApp.deleteTrigger(t);
   });
+  // Đang nhập data NCC (Sheet 2 đang được ghi lại) -> chờ nhập xong mới làm mới, tránh dựng báo cáo từ data dở dang
+  var run = +(PropertiesService.getScriptProperties().getProperty('IMPORT_RUNNING') || 0);
+  if (run && Date.now() - run < 10 * 60 * 1000) { runOnceAfter_('refreshAfterImport', 90); return; }
   refreshAll();
 }
 
@@ -521,6 +524,10 @@ function relayGet(token) {
 
 function importAll(resume) {
   var t0 = Date.now(), P = PropertiesService.getScriptProperties();
+  // Chống 2 lượt nhập chạy chồng nhau (ghi đè lẫn nhau làm mất dòng NCC)
+  var run = +(P.getProperty('IMPORT_RUNNING') || 0);
+  if (!resume && run && Date.now() - run < 10 * 60 * 1000) return { done: false, skipped: true, res: ['Đang có lượt nhập khác chạy, bỏ qua lượt này'] };
+  P.setProperty('IMPORT_RUNNING', String(Date.now()));
   var cfgs = readSourceConfig_();
   var s2 = sheetByPrefix_('2.');
   var res = [], start = resume ? +(P.getProperty('IMPORT_NEXT') || 0) : 0;
@@ -553,6 +560,7 @@ function importAll(resume) {
     res.push(cfg.ncc + ': ' + msg);
   }
   P.deleteProperty('IMPORT_NEXT');
+  P.deleteProperty('IMPORT_RUNNING');
   try { var nk = fillKtt_(); res.push('Cột K (rule 11): ' + nk.ok + ' dòng có kho, ' + nk.miss + ' dòng chưa xác định được tỉnh'); }
   catch (err) { res.push('Cột K (rule 11) lỗi: ' + err.message); }
   try { SpreadsheetApp.getActive().toast(res.join('\n'), 'Nhập data NCC', 10); } catch (err) {}
