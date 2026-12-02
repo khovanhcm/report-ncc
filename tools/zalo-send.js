@@ -34,8 +34,8 @@
     return new File([u], name, { type: type });
   };
   window.__zaloChat = function () {
-    var h = document.querySelector('.header-title, .main-header .title, [class*="header"] [class*="title"]');
-    return h ? h.textContent.trim() : '';
+    var ed = document.getElementById('richInput'), p = ed ? (ed.getAttribute('placeholder') || '') : '';
+    var m = /tin nhắn tới\s+(.+)$/.exec(p); return m ? m[1].trim() : '';
   };
   window.__zaloStage = async function (i) {
     var it = window.__ZR.items[i], ed = document.getElementById('richInput');
