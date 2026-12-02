@@ -33,7 +33,7 @@ var EXEC='https://script.google.com/macros/s/AKfycbzRAMaclrPMA6xTRAS0ber2mcQk9Ym
 var Q=new URLSearchParams(location.search),A=Q.get('a')||'';
 var H2I='https://cdn.jsdelivr.net/npm/html-to-image@1.11.11/dist/html-to-image.js';
 var NO_EXCEL=['KAROFI'];
-var NOTE=(new URLSearchParams(location.search).get('note')||'').trim();  // lưu ý thêm 1 lần (tham số ?note=)   // KAROFI không gửi file Excel PO chưa hoàn tất
+var NOTE=(new URLSearchParams(location.search).get('note')||'').trim().replace(/10g00/g,'10g30');  // lịch báo cáo đã dời sang 10g30 (02/12/2026)  // lưu ý thêm 1 lần (tham số ?note=)   // KAROFI không gửi file Excel PO chưa hoàn tất
 var logEl=document.getElementById('log'),st=document.getElementById('st');
 function log(s){logEl.textContent+=s+'\n';logEl.scrollTop=1e9;}
 window.__GB={state:'running',items:[],log:log};
