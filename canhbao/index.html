@@ -70,7 +70,7 @@ textarea.msg{width:100%;min-height:330px;font:inherit;font-size:.86rem;line-heig
   <div class="sub" id="sub">Đang tải dữ liệu…</div>
   <div id="app" style="display:none">
     <div class="bar">
-      <div class="grp" id="per"><button class="btn on" data-p="all">Toàn bộ</button><button class="btn" data-p="30">30 ngày booking gần nhất</button></div>
+      <div class="grp" id="per"><button class="btn" data-p="all">Toàn bộ</button><button class="btn on" data-p="30">30 ngày booking gần nhất</button></div>
       <div class="grp">
         <select id="fn"><option value="">Tất cả NCC</option></select>
         <select id="soon"><option value="1">Cảnh báo trước 1 ngày</option><option value="2" selected>Cảnh báo trước 2 ngày</option><option value="3">Cảnh báo trước 3 ngày</option></select>
@@ -167,7 +167,7 @@ function provFromKho(name){var s=nk(name),m=/(?:^|[^A-Z])[A-Z]{2,3}_\s?([A-Z]{3}
   var m2=/^\d+\s+([A-Z]{3})\s/.exec(s);if(m2&&SHOP[m2[1]])return SHOP[m2[1]];
   for(var i=0;i<KW.length;i++)if(s.indexOf(KW[i][0])>=0)return KW[i][1];return''}
 
-var DAY=864e5,KRF='KAROFI',ALL=[],VIEW=[],state={per:'all',ncc:'',f:'',page:1};
+var DAY=864e5,KRF='KAROFI',ALL=[],VIEW=[],state={per:'30',ncc:'',f:'',page:1};
 var isCancel=function(s){return/^(Huỷ|Hủy)/i.test(s||'')};
 var isExcl=function(s){return isCancel(s)||/^6\b/.test(String(s||'').trim())};  // huỷ, "6 - Hoàn bill": không tính trễ leadtime
 var ST={late:['Chưa giao, quá hạn','p-late'],today:['Đến hạn hôm nay','p-soon'],soon:['Sắp trễ','p-soon'],open:['Chưa giao, còn hạn','p-na'],dlate:['Đã giao trễ','p-dlate'],ok:['Đã giao đúng hạn','p-ok'],na:['Không có hạn / leadtime','p-na']};
