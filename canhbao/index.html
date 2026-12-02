@@ -372,7 +372,7 @@ $('xAll').addEventListener('click',function(){save('Canh_bao_giao_hang_'+stamp()
   XLSX.utils.book_append_sheet(wb,sheetOf(R.filter(function(o){return o.k==='today'||o.k==='soon'}).sort(function(a,b){return a.due-b.due})),'Sắp trễ');
   XLSX.utils.book_append_sheet(wb,sheetOf(R.filter(function(o){return o.k==='dlate'})),'Đã giao trễ');
   XLSX.utils.book_append_sheet(wb,sheetOf(R),'Toàn bộ')})});
-$('xSoon').addEventListener('click',function(){save('Tong_sap_tre_leadtime_'+stamp()+'.xlsx',function(wb){
+function buildSoonWb(wb){
   var R=ALL.filter(inPer).filter(function(o){return!state.ncc||o.ncc===state.ncc}),S=nccStats(billUnits(R));
   var sum=[['TỔNG HỢP CẢNH BÁO TRỄ LEADTIME THEO ĐỐI TÁC (tính theo chứng từ)'],['Ngày',fd(TODAY)],['Kỳ',state.per==='all'?'Toàn bộ':'30 ngày booking gần nhất'],[],
     ['Đối tác','Còn 2 ngày đến LT','Còn 1 ngày đến LT','Đến hạn hôm nay','Đã trễ LT (chưa giao)','Giao trễ','Đúng hạn','CT đã đến hạn','% đúng leadtime','Đánh giá','Kho TT phát cuối cần theo dõi']]
@@ -384,7 +384,13 @@ $('xSoon').addEventListener('click',function(){save('Tong_sap_tre_leadtime_'+sta
   var a=[['Đối tác','Mã chứng từ (bill)','Mã PO','DO','Ngày lấy hàng','Căn cứ hạn','Hạn leadtime','Nhóm cảnh báo','Số ngày trễ (+) / còn lại (-)','Tỉnh nhận','Kho TT phát cuối','Trạng thái chứng từ']]
     .concat(L.map(function(u){var o=u.o;return[o.ncc,u.b,Object.keys(o.pos).join(', '),Object.keys(o.dos).join(', '),fd(o.p),o.basis,fd(u.due),grp(u),u.d,o.prov,o.ktt,u.st]}));
   var w2=XLSX.utils.aoa_to_sheet(a);w2['!cols']=[{wch:16},{wch:22},{wch:20},{wch:16},{wch:12},{wch:20},{wch:12},{wch:16},{wch:12},{wch:18},{wch:34},{wch:28}];w2['!autofilter']={ref:'A1:L'+a.length};
-  XLSX.utils.book_append_sheet(wb,w2,'Chi tiết sắp trễ - trễ')})});
+  XLSX.utils.book_append_sheet(wb,w2,'Chi tiết sắp trễ - trễ')}
+$('xSoon').addEventListener('click',function(){save('Tong_sap_tre_leadtime_'+stamp()+'.xlsx',buildSoonWb)});
+// Cho lịch chạy tự động (máy TIENDUONG): lấy tin nhắn + file tổng sắp trễ dạng base64, không tải file về máy
+window.__cbReady=function(){return !!ALL.length};
+window.__cbMsg=function(){return $('msg').value};
+window.__cbExport=function(){return needXLSX().then(function(){var wb=XLSX.utils.book_new();buildSoonWb(wb);
+  var d=TODAY;return{name:'Tong_sap_tre_leadtime_'+('0'+d.getDate()).slice(-2)+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+d.getFullYear()+'.xlsx',b64:XLSX.write(wb,{bookType:'xlsx',type:'base64'})}})};
 $('xView').addEventListener('click',function(){save('Canh_bao_dang_loc_'+stamp()+'.xlsx',function(wb){XLSX.utils.book_append_sheet(wb,sheetOf(VIEW),'Danh sách')})});
 })();
 </script>
