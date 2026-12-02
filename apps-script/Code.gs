@@ -322,10 +322,23 @@ var FROM_DEFAULT = '01/10/2026';
 
 /** Chạy 2 tiếng/lần: nhập data từ file NCC rồi làm mới các link báo cáo. */
 function dailyJob() {
-  importAll();
-  // Làm mới link ở một lượt chạy riêng sau 1 phút, tránh vượt giới hạn 6 phút/lượt của Google
-  ScriptApp.newTrigger('refreshAfterImport').timeBased().after(60 * 1000).create();
-  try { SpreadsheetApp.getActive().toast('Đã nhập xong data. Link báo cáo sẽ tự làm mới sau khoảng 1–3 phút.', 'Report NCC', 10); } catch (err) {}
+  var r = importAll(false);
+  // Nhập chưa xong (nhiều NCC, chạm giới hạn 6 phút) -> importContinue tự chạy tiếp; xong hết mới làm mới link
+  if (r && r.done) runOnceAfter_('refreshAfterImport', 60);
+  try { SpreadsheetApp.getActive().toast(r && r.done ? 'Đã nhập xong data. Link báo cáo sẽ tự làm mới sau khoảng 1–3 phút.' : 'Đã nhập một phần, phần còn lại tự chạy tiếp sau 30 giây.', 'Report NCC', 10); } catch (err) {}
+}
+
+/** Nhập tiếp các NCC còn lại sau khi lượt trước dừng vì gần hết 6 phút. */
+function importContinue() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'importContinue') ScriptApp.deleteTrigger(t); });
+  var r = importAll(true);
+  if (r && r.done) runOnceAfter_('refreshAfterImport', 60);
+}
+
+/** Tạo lịch chạy 1 lần sau sec giây (xoá lịch trùng tên trước). */
+function runOnceAfter_(fn, sec) {
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === fn) ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger(fn).timeBased().after(sec * 1000).create();
 }
 
 /** Chạy 1 lần sau dailyJob: xóa lịch tạm của chính nó rồi làm mới link. */
@@ -402,12 +415,21 @@ function billImport_(b) {
   } finally { lock.releaseLock(); }
 }
 
-function importAll() {
+function importAll(resume) {
+  var t0 = Date.now(), P = PropertiesService.getScriptProperties();
   var cfgs = readSourceConfig_();
   var s2 = sheetByPrefix_('2.');
-  var res = [];
-  cfgs.forEach(function (cfg) {
-    var msg;
+  var res = [], start = resume ? +(P.getProperty('IMPORT_NEXT') || 0) : 0;
+  if (start >= cfgs.length) start = 0;
+  for (var ci = start; ci < cfgs.length; ci++) {
+    // Còn dưới ~2 phút trong lượt 6 phút: lưu vị trí, hẹn lượt sau chạy tiếp (tránh bị Google dừng giữa chừng)
+    if (Date.now() - t0 > 4 * 60 * 1000) {
+      P.setProperty('IMPORT_NEXT', String(ci));
+      runOnceAfter_('importContinue', 30);
+      try { SpreadsheetApp.getActive().toast(res.join('\n') + '\nCòn ' + (cfgs.length - ci) + ' NCC, tự chạy tiếp sau 30 giây.', 'Nhập data NCC', 10); } catch (err) {}
+      return { done: false, next: ci, res: res };
+    }
+    var cfg = cfgs[ci], msg;
     try {
       var src = SpreadsheetApp.openByUrl(cfg.url);
       var sh = cfg.tab ? src.getSheetByName(cfg.tab) : src.getSheets()[0];
@@ -423,12 +445,14 @@ function importAll() {
       msg = 'LỖI ' + Utilities.formatDate(new Date(), 'Asia/Ho_Chi_Minh', 'HH:mm dd/MM/yyyy') + ': ' + err.message + ' (giữ data cũ)';
     }
     cfg.statusCell.setValue(msg);
+    SpreadsheetApp.flush();
     res.push(cfg.ncc + ': ' + msg);
-  });
+  }
+  P.deleteProperty('IMPORT_NEXT');
   try { var nk = fillKtt_(); res.push('Cột K (rule 11): ' + nk.ok + ' dòng có kho, ' + nk.miss + ' dòng chưa xác định được tỉnh'); }
   catch (err) { res.push('Cột K (rule 11) lỗi: ' + err.message); }
   try { SpreadsheetApp.getActive().toast(res.join('\n'), 'Nhập data NCC', 10); } catch (err) {}
-  return res;
+  return { done: true, res: res };
 }
 
 /** Đọc các khối khai báo ở sheet 6. */
