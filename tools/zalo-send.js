@@ -42,7 +42,7 @@
     if (!ed) throw new Error('Chưa mở cuộc trò chuyện');
     ed.focus();
     var dt = new DataTransfer();
-    dt.items.add(toFile(it.img, it.imgName, 'image/png'));
+    if (it.img) dt.items.add(toFile(it.img, it.imgName, 'image/png'));
     if (it.xlsx) dt.items.add(toFile(it.xlsx, it.xlsxName, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'));
     ed.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
     await sleep(1500);
@@ -50,7 +50,7 @@
     ed = document.getElementById('richInput'); ed.focus();
     ed.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt2, bubbles: true, cancelable: true }));
     await sleep(1200);
-    return { ncc: it.ncc, files: it.xlsx ? 2 : 1, textOk: (document.getElementById('richInput').innerText || '').indexOf(it.ncc) >= 0 };
+    return { ncc: it.ncc, files: (it.img ? 1 : 0) + (it.xlsx ? 1 : 0), textOk: (document.getElementById('richInput').innerText || '').indexOf(it.ncc) >= 0 };
   };
   window.__zaloSend = function () {
     var b = document.querySelector('.send-msg-btn');

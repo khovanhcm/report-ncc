@@ -389,6 +389,8 @@ $('xSoon').addEventListener('click',function(){save('Tong_sap_tre_leadtime_'+sta
 // Cho lịch chạy tự động (máy TIENDUONG): lấy tin nhắn + file tổng sắp trễ dạng base64, không tải file về máy
 window.__cbReady=function(){return !!ALL.length};
 window.__cbMsg=function(){return $('msg').value};
+window.__cbRelay=function(){return __cbExport().then(function(x){var post=function(o){return fetch(API,{method:'POST',body:JSON.stringify(Object.assign({k:A},o))}).then(function(r){return r.json()})};
+  return post({op:'relayBegin'}).then(function(){return post({op:'relayPut',i:0,item:{ncc:'CẢNH BÁO LEADTIME',group:'',text:__cbMsg(),img:'',imgName:'',xlsx:x.b64,xlsxName:x.name}})})})};
 window.__cbExport=function(){return needXLSX().then(function(){var wb=XLSX.utils.book_new();buildSoonWb(wb);
   var d=TODAY;return{name:'Tong_sap_tre_leadtime_'+('0'+d.getDate()).slice(-2)+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+d.getFullYear()+'.xlsx',b64:XLSX.write(wb,{bookType:'xlsx',type:'base64'})}})};
 $('xView').addEventListener('click',function(){save('Canh_bao_dang_loc_'+stamp()+'.xlsx',function(wb){XLSX.utils.book_append_sheet(wb,sheetOf(VIEW),'Danh sách')})});
