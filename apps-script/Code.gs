@@ -372,10 +372,16 @@ function billImport_(b) {
     return { ok: true, header: s3.getRange(1, 1, 1, lc).getDisplayValues()[0], rows: Math.max(0, s3.getLastRow() - 1),
       last: JSON.parse(P.getProperty('LAST_BILL_IMPORT') || 'null') };
   }
+  if (b.op === 'pending') return billPending_();
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(30000)) return { ok: false, error: 'Đang có lượt nhập khác, thử lại sau ít phút.' };
   try {
     var cols = (b.header || []).length;
+    if (b.op === 'upsert') {
+      var info0 = billMerge_(b.header || [], b.rows || [], String(b.file || 'Tự động từ logistic.thegioididong.com'));
+      if (b.refresh !== false) runOnceAfter_('refreshAfterImport', 20);
+      return { ok: true, info: info0 };
+    }
     if (b.op === 'begin') {
       if (cols < 5) return { ok: false, error: 'Thiếu dòng tiêu đề.' };
       var old = ss.getSheetByName(BILL_TMP); if (old) ss.deleteSheet(old);
@@ -397,23 +403,77 @@ function billImport_(b) {
     if (b.op === 'commit') {
       var n = tmp.getLastRow() - 1, tc = tmp.getLastColumn();
       if (n !== +b.total) return { ok: false, error: 'Số dòng nhận được (' + n + ') khác số dòng trong file (' + b.total + '). Chưa thay data, vui lòng nhập lại.' };
-      var s3b = sheetByPrefix_('3.');
-      s3b.getRange(1, 1, s3b.getMaxRows(), s3b.getMaxColumns()).clearContent();
-      if (s3b.getMaxRows() < n + 1) s3b.insertRowsAfter(s3b.getMaxRows(), n + 1 - s3b.getMaxRows());
-      if (s3b.getMaxColumns() < tc) s3b.insertColumnsAfter(s3b.getMaxColumns(), tc - s3b.getMaxColumns());
-      tmp.getRange(1, 1, n + 1, tc).copyTo(s3b.getRange(1, 1));
+      var all = tmp.getRange(1, 1, n + 1, tc).getValues();
       ss.deleteSheet(tmp);
-      SpreadsheetApp.flush();
-      var info = { time: Utilities.formatDate(new Date(), 'Asia/Ho_Chi_Minh', 'HH:mm dd/MM/yyyy'), rows: n, file: String(b.file || '').slice(0, 120) };
-      P.setProperty('LAST_BILL_IMPORT', JSON.stringify(info));
-      // làm mới data báo cáo các NCC sau khi thay Sheet 3 (chạy riêng để không quá thời gian)
-      ScriptApp.getProjectTriggers().forEach(function (tr) { if (tr.getHandlerFunction() === 'refreshAfterImport') ScriptApp.deleteTrigger(tr); });
-      ScriptApp.newTrigger('refreshAfterImport').timeBased().after(20 * 1000).create();
+      // Cộng dồn: bill trong file thay dòng cũ cùng mã, bill mới thêm vào, bill cũ đã hoàn tất được giữ nguyên
+      var info = billMerge_(all[0], all.slice(1), String(b.file || '').slice(0, 120));
+      runOnceAfter_('refreshAfterImport', 20);
       return { ok: true, rows: n, info: info };
     }
     if (b.op === 'cancel') { ss.deleteSheet(tmp); return { ok: true }; }
     return { ok: false, error: 'Thao tác không hợp lệ.' };
   } finally { lock.releaseLock(); }
+}
+
+
+/* ---------- Cập nhật Sheet 3 kiểu cộng dồn ----------
+ * Bill đã hoàn tất (5 - Hoàn tất / FBC / 6 - Hoàn bill / Huỷ) được giữ lại, không cần tải lại tháng cũ.
+ * Mỗi lần chỉ tra lại các bill chưa hoàn tất của 31 ngày gần nhất (giới hạn tìm kiếm của trang logistic).
+ */
+function billFinal_(st) { return /^(5|6|FBC)/i.test(st) || /^(Huỷ|Hủy)/i.test(st); }
+
+/** Danh sách bill cần tra lại: có trong Sheet 2 (ngày booking trong 31 ngày) và chưa hoàn tất ở Sheet 3. */
+function billPending_() {
+  var s2 = sheetByPrefix_('2.'), n2 = s2.getLastRow() - 1;
+  var rows2 = n2 > 0 ? s2.getRange(2, 1, n2, 13).getDisplayValues() : [];
+  var s3 = sheetByPrefix_('3.'), e = col_(s3, 5), st = col_(s3, 34), stMap = {};
+  for (var i = 0; i < e.length; i++) { var k = String(e[i]).trim().toUpperCase(); if (k) stMap[k] = String(st[i] || '').trim(); }
+  var today = new Date(); today.setHours(0, 0, 0, 0);
+  var from = new Date(today.getTime() - 31 * 864e5), seen = {}, out = [], fin = 0, oldN = 0;
+  rows2.forEach(function (r) {
+    var bill = String(r[6] || '').trim().toUpperCase(); if (!bill || seen[bill]) return; seen[bill] = 1;
+    var m = /^\s*(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(r[2] || ''); var bd = m ? new Date(+m[3], m[2] - 1, +m[1]) : null;
+    if (!bd || bd < from) { oldN++; return; }
+    if (billFinal_(stMap[bill] || '')) { fin++; return; }
+    out.push(bill);
+  });
+  var f = Utilities.formatDate(from, 'Asia/Ho_Chi_Minh', 'yyyy-MM-dd');
+  return { ok: true, from: f, bills: out, finalKept: fin, outside: oldN };
+}
+
+/** Gộp dòng mới vào Sheet 3 theo cột E (mã chứng từ đối tác). Bỏ dòng tạo quá 90 ngày cho gọn sheet. */
+function billMerge_(header, rows, file) {
+  var s3 = sheetByPrefix_('3.'), cols = Math.max(header.length, s3.getLastColumn(), 36);
+  var last = s3.getLastRow(), data = last > 1 ? s3.getRange(2, 1, last - 1, cols).getValues() : [];
+  var idx = {};
+  data.forEach(function (r, i) { var k = String(r[4] || '').trim().toUpperCase(); if (k) idx[k] = i; });
+  var upd = 0, add = 0;
+  rows.forEach(function (r) {
+    r = r.slice(0, cols); while (r.length < cols) r.push('');
+    var k = String(r[4] || '').trim().toUpperCase(); if (!k) return;
+    if (k in idx) { data[idx[k]] = r; upd++; } else { idx[k] = data.length; data.push(r); add++; }
+  });
+  var lim = new Date(Date.now() - 90 * 864e5), drop = 0;
+  data = data.filter(function (r) {
+    var c = r[2], d = c instanceof Date ? c : (function (m) { return m ? new Date(+m[3], m[2] - 1, +m[1]) : null; })(/^\s*(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(String(c || '')));
+    if (d && d < lim) { drop++; return false; } return true;
+  });
+  var need = data.length + 1;
+  if (s3.getMaxRows() < need) s3.insertRowsAfter(s3.getMaxRows(), need - s3.getMaxRows());
+  if (s3.getMaxColumns() < cols) s3.insertColumnsAfter(s3.getMaxColumns(), cols - s3.getMaxColumns());
+  s3.getRange(1, 1, s3.getMaxRows(), cols).clearContent();
+  var h = header.slice(0, cols); while (h.length < cols) h.push('');
+  s3.getRange(1, 1, 1, cols).setValues([h]);
+  if (data.length) {
+    s3.getRange(2, 3, data.length, 1).setNumberFormat('dd/mm/yyyy hh:mm');
+    s3.getRange(2, 35, data.length, 1).setNumberFormat('dd/mm/yyyy hh:mm');
+    s3.getRange(2, 1, data.length, cols).setValues(data);
+  }
+  SpreadsheetApp.flush();
+  var info = { time: Utilities.formatDate(new Date(), 'Asia/Ho_Chi_Minh', 'HH:mm dd/MM/yyyy'), rows: data.length,
+    updated: upd, added: add, dropped: drop, file: String(file || '').slice(0, 120) };
+  PropertiesService.getScriptProperties().setProperty('LAST_BILL_IMPORT', JSON.stringify(info));
+  return info;
 }
 
 function importAll(resume) {
