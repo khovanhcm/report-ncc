@@ -36,6 +36,12 @@ function doGet(e) {
     var tr = trackBills_(token, String(e.parameter.track || ''));
     return ContentService.createTextOutput(JSON.stringify(tr)).setMimeType(ContentService.MimeType.JSON);
   }
+  // Trạm chuyển file báo cáo sang chat.zalo.me (Zalo chỉ cho nhúng khung *.google.com)
+  if (e && e.parameter && e.parameter.relay != null) {
+    var page = '<!doctype html><html><body><script>google.script.run.withSuccessHandler(function(d){window.top.postMessage({type:"ncc-relay",data:d},"https://chat.zalo.me")})'
+      + '.withFailureHandler(function(err){window.top.postMessage({type:"ncc-relay",data:{ok:false,error:String(err)}},"https://chat.zalo.me")}).relayGet(' + JSON.stringify(token) + ');<\/script></body></html>';
+    return HtmlService.createHtmlOutput(page).setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+  }
   var json = withTheme_(readCache_(token));
   // Trang khách (GitHub Pages) gọi kèm api=1: chỉ trả data JSON của đúng mã link
   if (e && e.parameter && e.parameter.api) {
@@ -373,6 +379,7 @@ function billImport_(b) {
       last: JSON.parse(P.getProperty('LAST_BILL_IMPORT') || 'null') };
   }
   if (b.op === 'pending') return billPending_();
+  if (b.op === 'relayBegin' || b.op === 'relayPut') return relayPut_(b);
   if (b.op === 'links') {  // danh sách NCC + mã link (sheet 5) cho trang gửi báo cáo nội bộ
     var sl = SpreadsheetApp.getActive().getSheetByName(SHEET_LINK), lr = sl ? sl.getLastRow() : 0;
     var L = lr >= 4 ? sl.getRange(4, 1, lr - 3, 2).getDisplayValues().filter(function (r) { return r[0] && r[1]; })
@@ -481,6 +488,32 @@ function billMerge_(header, rows, file) {
     updated: upd.length, added: add.length, file: String(file || '').slice(0, 120) };
   PropertiesService.getScriptProperties().setProperty('LAST_BILL_IMPORT', JSON.stringify(info));
   return info;
+}
+
+
+/* ---------- Trạm chuyển file báo cáo hằng ngày (trang guibaocao -> Drive -> khung trong chat.zalo.me) ---------- */
+var RELAY_FOLDER = 'Report NCC - gui Zalo';
+function relayFolder_() {
+  var it = DriveApp.getFoldersByName(RELAY_FOLDER);
+  return it.hasNext() ? it.next() : DriveApp.createFolder(RELAY_FOLDER);
+}
+function relayPut_(b) {
+  var f = relayFolder_();
+  if (b.op === 'relayBegin') {
+    var it = f.getFiles(); while (it.hasNext()) it.next().setTrashed(true);
+    return { ok: true };
+  }
+  var name = ('000' + (+b.i || 0)).slice(-3) + '.json';
+  f.createFile(name, JSON.stringify(b.item || {}), MimeType.PLAIN_TEXT);
+  return { ok: true, name: name };
+}
+/** Gọi từ khung relay (google.script.run): trả các báo cáo đã dựng, chỉ cho mã link Tất cả NCC. */
+function relayGet(token) {
+  if (tokenMap_()[String(token || '').trim()] !== ALL_NAME) return { ok: false, error: 'Mã không hợp lệ.' };
+  var it = relayFolder_().getFiles(), arr = [];
+  while (it.hasNext()) { var x = it.next(); arr.push([x.getName(), x.getBlob().getDataAsString()]); }
+  arr.sort(function (a, b) { return a[0] < b[0] ? -1 : 1; });
+  return { ok: true, items: arr.map(function (a) { return JSON.parse(a[1]); }) };
 }
 
 function importAll(resume) {
