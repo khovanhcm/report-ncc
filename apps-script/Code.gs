@@ -183,7 +183,8 @@ function setupLinks() {
   sh.getRange(4, 1, rows.length, 2).setValues(rows);
   var allTok = (rows.filter(function (r) { return r[0] === ALL_NAME; })[0] || ['', ''])[1];
   for (var i = 0; i < rows.length; i++) {
-    sh.getRange(4 + i, 3).setFormula('=IF($B$2<>"",$B$2,$B$1)&"?k="&B' + (4 + i));
+    // ghi thẳng link (công thức có dấu phẩy bị lỗi ở Sheet dùng dấu chấm phẩy)
+    sh.getRange(4 + i, 3).setValue((page || url) + '?k=' + rows[i][1]);
     sh.getRange(4 + i, 4).setFormula('="' + TRACUU_URL + '?k="&B' + (4 + i));  // trang tra cứu đơn hàng, tự sinh theo mã
     if (rows[i][0] === ALL_NAME) {
       sh.getRange(4 + i, 6).setFormula('="' + QUANTRI_URL + '?a="&B' + (4 + i));  // trang nhập chứng từ vận chuyển
