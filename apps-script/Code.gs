@@ -441,37 +441,38 @@ function billPending_() {
   return { ok: true, from: f, bills: out, finalKept: fin, outside: oldN };
 }
 
-/** Gộp dòng mới vào Sheet 3 theo cột E (mã chứng từ đối tác). Bỏ dòng tạo quá 90 ngày cho gọn sheet. */
+/** Gộp dòng mới vào Sheet 3 theo cột E (mã chứng từ đối tác): chỉ ghi đè đúng dòng có thay đổi, bill mới thêm cuối sheet. */
 function billMerge_(header, rows, file) {
   var s3 = sheetByPrefix_('3.'), cols = Math.max(header.length, s3.getLastColumn(), 36);
-  var last = s3.getLastRow(), data = last > 1 ? s3.getRange(2, 1, last - 1, cols).getValues() : [];
+  var last = s3.getLastRow();
+  if (last < 1) { var h0 = header.slice(0, cols); while (h0.length < cols) h0.push(''); s3.getRange(1, 1, 1, cols).setValues([h0]); last = 1; }
+  var keys = last > 1 ? s3.getRange(2, 5, last - 1, 1).getDisplayValues() : [];
   var idx = {};
-  data.forEach(function (r, i) { var k = String(r[4] || '').trim().toUpperCase(); if (k) idx[k] = i; });
-  var upd = 0, add = 0;
+  keys.forEach(function (r, i) { var k = String(r[0] || '').trim().toUpperCase(); if (k) idx[k] = i + 2; });
+  var upd = [], add = [], seen = {};
   rows.forEach(function (r) {
     r = r.slice(0, cols); while (r.length < cols) r.push('');
-    var k = String(r[4] || '').trim().toUpperCase(); if (!k) return;
-    if (k in idx) { data[idx[k]] = r; upd++; } else { idx[k] = data.length; data.push(r); add++; }
+    var k = String(r[4] || '').trim().toUpperCase(); if (!k || seen[k]) return; seen[k] = 1;
+    if (idx[k]) upd.push([idx[k], r]); else add.push(r);
   });
-  var lim = new Date(Date.now() - 90 * 864e5), drop = 0;
-  data = data.filter(function (r) {
-    var c = r[2], d = c instanceof Date ? c : (function (m) { return m ? new Date(+m[3], m[2] - 1, +m[1]) : null; })(/^\s*(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(String(c || '')));
-    if (d && d < lim) { drop++; return false; } return true;
-  });
-  var need = data.length + 1;
-  if (s3.getMaxRows() < need) s3.insertRowsAfter(s3.getMaxRows(), need - s3.getMaxRows());
-  if (s3.getMaxColumns() < cols) s3.insertColumnsAfter(s3.getMaxColumns(), cols - s3.getMaxColumns());
-  s3.getRange(1, 1, s3.getMaxRows(), cols).clearContent();
-  var h = header.slice(0, cols); while (h.length < cols) h.push('');
-  s3.getRange(1, 1, 1, cols).setValues([h]);
-  if (data.length) {
-    s3.getRange(2, 3, data.length, 1).setNumberFormat('dd/mm/yyyy hh:mm');
-    s3.getRange(2, 35, data.length, 1).setNumberFormat('dd/mm/yyyy hh:mm');
-    s3.getRange(2, 1, data.length, cols).setValues(data);
+  // ghi đè theo cụm dòng liền nhau cho nhanh
+  upd.sort(function (x, y) { return x[0] - y[0]; });
+  for (var i = 0; i < upd.length;) {
+    var j = i; while (j + 1 < upd.length && upd[j + 1][0] === upd[j][0] + 1) j++;
+    s3.getRange(upd[i][0], 1, j - i + 1, cols).setValues(upd.slice(i, j + 1).map(function (x) { return x[1]; }));
+    i = j + 1;
+  }
+  if (add.length) {
+    var need = last + add.length;
+    if (s3.getMaxRows() < need) s3.insertRowsAfter(s3.getMaxRows(), need - s3.getMaxRows());
+    if (s3.getMaxColumns() < cols) s3.insertColumnsAfter(s3.getMaxColumns(), cols - s3.getMaxColumns());
+    s3.getRange(last + 1, 3, add.length, 1).setNumberFormat('dd/mm/yyyy hh:mm');
+    s3.getRange(last + 1, 35, add.length, 1).setNumberFormat('dd/mm/yyyy hh:mm');
+    s3.getRange(last + 1, 1, add.length, cols).setValues(add);
   }
   SpreadsheetApp.flush();
-  var info = { time: Utilities.formatDate(new Date(), 'Asia/Ho_Chi_Minh', 'HH:mm dd/MM/yyyy'), rows: data.length,
-    updated: upd, added: add, dropped: drop, file: String(file || '').slice(0, 120) };
+  var info = { time: Utilities.formatDate(new Date(), 'Asia/Ho_Chi_Minh', 'HH:mm dd/MM/yyyy'), rows: last - 1 + add.length,
+    updated: upd.length, added: add.length, file: String(file || '').slice(0, 120) };
   PropertiesService.getScriptProperties().setProperty('LAST_BILL_IMPORT', JSON.stringify(info));
   return info;
 }
