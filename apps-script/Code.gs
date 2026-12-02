@@ -373,6 +373,12 @@ function billImport_(b) {
       last: JSON.parse(P.getProperty('LAST_BILL_IMPORT') || 'null') };
   }
   if (b.op === 'pending') return billPending_();
+  if (b.op === 'links') {  // danh sách NCC + mã link (sheet 5) cho trang gửi báo cáo nội bộ
+    var sl = SpreadsheetApp.getActive().getSheetByName(SHEET_LINK), lr = sl ? sl.getLastRow() : 0;
+    var L = lr >= 4 ? sl.getRange(4, 1, lr - 3, 2).getDisplayValues().filter(function (r) { return r[0] && r[1]; })
+      .map(function (r) { return { ncc: r[0].trim(), k: r[1].trim() }; }) : [];
+    return { ok: true, links: L, last: JSON.parse(P.getProperty('LAST_BILL_IMPORT') || 'null') };
+  }
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(30000)) return { ok: false, error: 'Đang có lượt nhập khác, thử lại sau ít phút.' };
   try {

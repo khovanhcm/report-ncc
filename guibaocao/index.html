@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Gửi báo cáo NCC · Kho vận HCM (nội bộ)</title>
+<style>
+body{font-family:Arial,sans-serif;margin:0;background:#f2f5f3;color:#13211d}
+.top{padding:16px 20px;background:#100354;color:#fff}
+.top h1{margin:0;font-size:20px}.top .sub{opacity:.8;font-size:13px;margin-top:4px}
+main{padding:16px 20px;max-width:1200px}
+#log{font:12px/1.5 monospace;white-space:pre-wrap;background:#fff;border:1px solid #ccd;border-radius:8px;padding:10px;max-height:180px;overflow:auto}
+.item{background:#fff;border:1px solid #ccd;border-radius:10px;padding:12px;margin:12px 0;display:grid;grid-template-columns:360px 1fr;gap:14px}
+.item img{width:100%;border-radius:6px;border:1px solid #ddd}
+.item pre{white-space:pre-wrap;font:13px/1.45 Arial;margin:0}
+.btn{display:inline-block;margin:6px 6px 0 0;padding:6px 10px;border-radius:6px;background:#1e0859;color:#fff;text-decoration:none;font-size:13px;border:0;cursor:pointer}
+#frames{position:absolute;left:-5000px;top:0}
+#frames iframe{width:1180px;height:1400px;border:0}
+</style>
+</head>
+<body>
+<div class="top"><h1>Gửi báo cáo NCC hằng ngày (nội bộ)</h1><div class="sub" id="st">Đang chuẩn bị…</div></div>
+<main>
+<div id="log"></div>
+<div id="items"></div>
+</main>
+<div id="frames"></div>
+<script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+<script>
+(function(){
+var EXEC='https://script.google.com/macros/s/AKfycbzRAMaclrPMA6xTRAS0ber2mcQk9YmSr3Fcre-MO2cbpNquWsgleVTP1Hh3Pzome1-R/exec';
+var Q=new URLSearchParams(location.search),A=Q.get('a')||'';
+var H2I='https://cdn.jsdelivr.net/npm/html-to-image@1.11.11/dist/html-to-image.js';
+var NO_EXCEL=['KAROFI'];   // KAROFI không gửi file Excel PO chưa hoàn tất
+var logEl=document.getElementById('log'),st=document.getElementById('st');
+function log(s){logEl.textContent+=s+'\n';logEl.scrollTop=1e9;}
+window.__GB={state:'running',items:[],log:log};
+var p2=function(n){return String(n).padStart(2,'0')};
+var now=new Date(),TODAY=new Date(now.getFullYear(),now.getMonth(),now.getDate());
+var DATE=p2(TODAY.getDate())+'-'+p2(TODAY.getMonth()+1)+'-'+TODAY.getFullYear();
+function mk(s){var m=/(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(s||'');return m?new Date(+m[3],m[2]-1,+m[1]):null}
+function slug(s){return String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d').replace(/Đ/g,'D').toUpperCase().replace(/[^A-Z0-9]+/g,'_').replace(/^_|_$/g,'')}
+function post(o){return fetch(EXEC,{method:'POST',body:JSON.stringify(Object.assign({k:A},o))}).then(function(r){return r.json()})}
+function sleep(ms){return new Promise(function(r){setTimeout(r,ms)})}
+
+/* ---------- PO chưa hoàn tất từ data Tất cả NCC ---------- */
+function unfinished(D){
+  var FROM=new Date(TODAY-30*864e5),DI=D.DICT,B=D.BILLS,N=D.NCCS,map=new Map();
+  D.ROWS.forEach(function(r){var ncc=N[r[9]];var po=String(r[2]||'').trim();if(!po)return;var b=mk(r[0]);if(!b||b<FROM||b>TODAY)return;
+    var key=ncc+'|'+po,o=map.get(key);
+    if(!o){o={ncc:ncc,po:po,b:r[0],bd:b,p:'',han:r[3],bills:new Set(),addr:DI[r[5]]||'',ktt:r[7]<0?'':DI[r[7]],prov:r[8]<0?'':DI[r[8]],kho:r[10]<0?'':DI[r[10]],n:0};map.set(key,o)}
+    o.n++;if(r[4])o.bills.add(r[4]);if(r[1]&&(!o.p||mk(r[1])<mk(o.p)))o.p=r[1];if(b<o.bd){o.bd=b;o.b=r[0]}
+    if(!o.ktt&&r[7]>=0)o.ktt=DI[r[7]];if(!o.prov&&r[8]>=0)o.prov=DI[r[8]];});
+  var out={};
+  map.forEach(function(o){var bl=Array.from(o.bills);if(bl.some(function(x){return (B[x]||[])[1]}))return;
+    (out[o.ncc]=out[o.ncc]||[]).push([o.po,o.b,o.p,o.han,bl.join(', ')||'Chưa có mã bill',bl.map(function(x){return (B[x]&&B[x][0])||'Chưa có dữ liệu'}).join(' · ')||'Chưa có mã bill',o.kho||o.addr,o.prov,o.ktt,o.n]);});
+  Object.keys(out).forEach(function(k){out[k].sort(function(a,b){return (mk(a[1])||0)-(mk(b[1])||0)||String(a[0]).localeCompare(b[0])})});
+  return out;
+}
+
+/* ---------- Excel (ExcelJS, có công thức + kết quả sẵn) ---------- */
+async function excel(ncc,rows,snap){
+  var wb=new ExcelJS.Workbook(),ws=wb.addWorksheet('PO chưa hoàn tất',{views:[{state:'frozen',xSplit:1,ySplit:4}]});
+  var F=function(o){return Object.assign({name:'Arial',size:10},o||{})};
+  var asof=new Date(Date.UTC(TODAY.getFullYear(),TODAY.getMonth(),TODAY.getDate()));
+  var du=function(s){var d=mk(s);return d?new Date(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())):(s||null)};
+  ws.getCell('A1').value='PO CHƯA HOÀN TẤT GIAO HÀNG – NCC '+ncc;ws.getCell('A1').font=F({bold:true,size:14,color:{argb:'FF1E0859'}});
+  var f30=new Date(TODAY-30*864e5);
+  ws.getCell('A2').value='Kỳ báo cáo (ngày booking): '+p2(f30.getDate())+'/'+p2(f30.getMonth()+1)+'/'+f30.getFullYear()+' – '+DATE.replace(/-/g,'/')+' · Dữ liệu cập nhật lúc '+snap;
+  ws.getCell('A2').font=F({italic:true,color:{argb:'FF595959'}});
+  var n=rows.length,last=4+n,late=0;
+  ws.getCell('A3').value='Ngày tính:';ws.getCell('B3').value=asof;ws.getCell('B3').numFmt='dd/mm/yyyy';
+  ws.getCell('B3').font=F({bold:true,color:{argb:'FF0000FF'}});ws.getCell('B3').fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFFFFF00'}};
+  ws.getCell('D3').value='Tổng PO chưa giao:';ws.getCell('G3').value='Quá hạn PO:';
+  ['A3','D3','G3'].forEach(function(c){ws.getCell(c).font=F({bold:true})});
+  var H=['Mã PO','Ngày booking','Ngày lấy hàng','Hạn PO','Số ngày từ booking','Số ngày quá hạn','Tình trạng hạn','Mã bill','Trạng thái vận chuyển','Kho nhận','Tỉnh điểm nhận','Kho trung tâm phát cuối','Số dòng hàng'];
+  var W=[22,13,13,13,11,11,15,22,24,34,22,30,9],th={style:'thin',color:{argb:'FFBFBFBF'}},B={top:th,left:th,bottom:th,right:th};
+  H.forEach(function(h,i){var c=ws.getCell(4,i+1);c.value=h;c.font=F({bold:true,color:{argb:'FFFFFFFF'}});c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF1E0859'}};c.alignment={horizontal:'center',vertical:'middle',wrapText:true};c.border=B;ws.getColumn(i+1).width=W[i]});
+  ws.getRow(4).height=32;
+  rows.forEach(function(r,j){var i=5+j,bd=du(r[1]),hd=du(r[3]);
+    var e=bd instanceof Date?Math.round((asof-bd)/864e5):'',f=hd instanceof Date?Math.max(0,Math.round((asof-hd)/864e5)):'',g=hd instanceof Date?(asof>hd?'Quá hạn':'Còn hạn'):'Không có hạn PO';
+    if(g==='Quá hạn')late++;
+    var v=[r[0],bd,du(r[2]),hd,{formula:'IF(B'+i+'="","",$B$3-B'+i+')',result:e},{formula:'IF(ISNUMBER(D'+i+'),MAX(0,$B$3-D'+i+'),"")',result:f},
+      {formula:'IF(NOT(ISNUMBER(D'+i+')),"Không có hạn PO",IF($B$3>D'+i+',"Quá hạn","Còn hạn"))',result:g},r[4],r[5],r[6],r[7],r[8],r[9]];
+    v.forEach(function(x,k){var c=ws.getCell(i,k+1);c.value=x;c.font=F();c.border=B;
+      if(k>=1&&k<=3){c.numFmt='dd/mm/yyyy';c.alignment={horizontal:'center'}}
+      if(k===4||k===5||k===12){c.numFmt='0';c.alignment={horizontal:'center'}}});
+  });
+  ws.getCell('E3').value={formula:'COUNTA(A5:A'+last+')',result:n};ws.getCell('H3').value={formula:'COUNTIF(G5:G'+last+',"Quá hạn")',result:late};
+  ['E3','H3'].forEach(function(c){ws.getCell(c).font=F({bold:true,color:{argb:'FFC00000'}})});
+  ws.autoFilter='A4:M'+last;
+  var buf=await wb.xlsx.writeBuffer();
+  return new File([buf],'PO_chua_hoan_tat_'+slug(ncc)+'_'+DATE+'.xlsx',{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+}
+
+/* ---------- Ảnh báo cáo: mở trang báo cáo của NCC trong khung ẩn, chụp phần đầu + chỉ số + biểu đồ ---------- */
+function frameFor(k){
+  return new Promise(function(res,rej){
+    var f=document.createElement('iframe');f.src='../?k='+encodeURIComponent(k)+'&_='+Date.now();
+    document.getElementById('frames').appendChild(f);
+    var t0=Date.now();
+    (function wait(){
+      try{var d=f.contentDocument,w=d&&d.querySelector('.wrap');
+        if(w&&w.style.display!=='none'&&d.querySelector('#kpis .num')&&d.querySelector('#chart svg')) return setTimeout(function(){res(f)},900);
+        var e=d&&d.querySelector('#load');if(e&&/không hợp lệ|lỗi/i.test(e.textContent)&&Date.now()-t0>5000)return rej(new Error(e.textContent.trim()));
+      }catch(err){}
+      if(Date.now()-t0>90000)return rej(new Error('Trang báo cáo không tải được'));
+      setTimeout(wait,500);
+    })();
+  });
+}
+function loadScript(doc,src){return new Promise(function(res,rej){var s=doc.createElement('script');s.src=src;s.onload=res;s.onerror=function(){rej(new Error('Không tải được '+src))};doc.head.appendChild(s)})}
+async function shot(f,ncc){
+  var d=f.contentDocument,w=f.contentWindow;
+  var css=d.createElement('style');
+  css.textContent='.wrap{display:block!important;padding-bottom:18px}.wrap>*:not(header):not(#kpis):not(.grid2){display:none!important}#kpis{margin-top:16px}.grid2{margin-top:12px}#kpis .more,#kpis button{display:none!important}.grid2 .card .sub{display:none}';
+  d.head.appendChild(css);
+  await sleep(300);
+  if(!w.htmlToImage) await loadScript(d,H2I);
+  var node=d.querySelector('.wrap'),bg=w.getComputedStyle(d.body).backgroundColor;
+  var opt={pixelRatio:2,backgroundColor:bg,width:node.scrollWidth,height:node.scrollHeight};
+  var blob;
+  try{blob=await w.htmlToImage.toBlob(node,opt)}catch(e){opt.skipFonts=true;blob=await w.htmlToImage.toBlob(node,opt)}
+  var txt=function(sel){var e=d.querySelector(sel);return e?e.textContent.replace(/\s+/g,' ').trim():''};
+  return {img:new File([blob],slug(ncc)+'_'+DATE+'.png',{type:'image/png'}),kpis:txt('#kpis'),prov:txt('#prov'),range:txt('#rangeText'),snap:txt('#snap')};
+}
+function message(ncc,k,s){
+  var g=function(re){var m=re.exec(s.kpis);return m?+m[1]:0};
+  var bk=g(/PO đã booking\s*(\d+)/),nh=g(/PO đã nhận\s*(\d+)/),gi=g(/PO đã giao\s*(\d+)/),tc=g(/Tổng chứng từ\s*(\d+)/);
+  var ht=(/Hoàn tất giao hàng\s*(\d+)/.exec(s.prov)||[0,0])[1]*1;
+  var m=/(\d{2}\/\d{2}\/\d{4})\s*đến\s*(\d{2}\/\d{2}\/\d{4})/.exec(s.range)||['','',''];
+  return 'Kính gửi Quý đối tác '+ncc+'\nDịch vụ Kho vận gửi báo cáo đơn hàng 30 ngày gần nhất, từ '+m[1]+' đến '+m[2]+':\n'
+    +'- PO đã booking: '+bk+'\n- PO đã nhận: '+nh+'\n- PO đã giao: '+gi+'\n- Tổng chứng từ: '+tc+'\n'
+    +'- Chứng từ hoàn tất giao hàng: '+ht+'\n- Chứng từ chưa hoàn tất giao hàng: '+(tc-ht)+'\n'
+    +'Chi tiết từng PO và tra cứu vận đơn:\nLink : https://khovanhcm.github.io/report-ncc/?k='+k+'\nTrân Trọng :';
+}
+function show(it){
+  var div=document.createElement('div');div.className='item';
+  var u=URL.createObjectURL(it.img);
+  div.innerHTML='<div><img alt=""></div><div><b></b><pre></pre><div class="dl"></div></div>';
+  div.querySelector('img').src=u;div.querySelector('b').textContent=it.ncc;div.querySelector('pre').textContent=it.text;
+  var dl=div.querySelector('.dl');
+  [it.img,it.xlsx].filter(Boolean).forEach(function(f){var a=document.createElement('a');a.className='btn';a.href=URL.createObjectURL(f);a.download=f.name;a.textContent='Tải '+f.name;dl.appendChild(a)});
+  var c=document.createElement('button');c.className='btn';c.textContent='Chép tin nhắn';c.onclick=function(){navigator.clipboard.writeText(it.text)};dl.appendChild(c);
+  document.getElementById('items').appendChild(div);
+}
+
+async function run(){
+  if(!A){st.textContent='Thiếu mã quản trị (?a=).';window.__GB.state='error';return}
+  var L=await post({op:'links'});if(!L.ok)throw new Error(L.error||'Không đọc được danh sách link');
+  var D=await fetch(EXEC+'?api=1&k='+encodeURIComponent(A)+'&_='+Date.now()).then(function(r){return r.json()});
+  if(D.error)throw new Error(D.error);
+  window.__GB.snap=D.SNAP;st.textContent='Dữ liệu lúc '+D.SNAP+' · đang dựng báo cáo…';log('Data: '+D.SNAP);
+  var U=unfinished(D),links=L.links.filter(function(x){return x.k!==A});
+  var only=(Q.get('ncc')||'').split(',').filter(Boolean);
+  if(only.length)links=links.filter(function(x){return only.indexOf(x.ncc)>=0});
+  for(var i=0;i<links.length;i++){
+    var x=links[i];
+    try{
+      var f=await frameFor(x.k),s=await shot(f,x.ncc);f.remove();
+      var rows=U[x.ncc]||[],xl=null;
+      if(NO_EXCEL.indexOf(x.ncc)<0&&rows.length)xl=await excel(x.ncc,rows,D.SNAP);
+      var it={ncc:x.ncc,k:x.k,text:message(x.ncc,x.k,s),img:s.img,xlsx:xl,po:rows.length};
+      window.__GB.items.push(it);show(it);log(x.ncc+': ảnh OK'+(xl?', Excel '+rows.length+' PO':', không có Excel'));
+    }catch(e){log(x.ncc+': LỖI '+e.message);window.__GB.items.push({ncc:x.ncc,error:e.message})}
+  }
+  window.__GB.state='done';st.textContent='Xong '+window.__GB.items.filter(function(i){return !i.error}).length+'/'+links.length+' NCC · dữ liệu lúc '+D.SNAP;
+  if(window.opener){try{window.opener.postMessage({type:'ncc-report',snap:D.SNAP,items:window.__GB.items.map(function(i){return {ncc:i.ncc,text:i.text,img:i.img,xlsx:i.xlsx,po:i.po,error:i.error}})},'https://chat.zalo.me')}catch(e){log('Không gửi được sang tab Zalo: '+e.message)}}
+}
+run().catch(function(e){st.textContent='Lỗi: '+e.message;log('LỖI: '+e.message);window.__GB.state='error';window.__GB.error=e.message});
+})();
+</script>
+</body>
+</html>
