@@ -166,7 +166,8 @@ async function run(){
     }catch(e){log(x.ncc+': LỖI '+e.message);window.__GB.items.push({ncc:x.ncc,error:e.message})}
   }
   window.__GB.state='done';st.textContent='Xong '+window.__GB.items.filter(function(i){return !i.error}).length+'/'+links.length+' NCC · dữ liệu lúc '+D.SNAP;
-  if(window.opener){try{window.opener.postMessage({type:'ncc-report',snap:D.SNAP,items:window.__GB.items.map(function(i){return {ncc:i.ncc,text:i.text,img:i.img,xlsx:i.xlsx,po:i.po,error:i.error}})},'https://chat.zalo.me')}catch(e){log('Không gửi được sang tab Zalo: '+e.message)}}
+  var tgt=window.opener||(window.parent!==window?window.parent:null);
+  if(tgt){try{tgt.postMessage({type:'ncc-report',snap:D.SNAP,items:window.__GB.items.map(function(i){return {ncc:i.ncc,text:i.text,img:i.img,xlsx:i.xlsx,po:i.po,error:i.error}})},'https://chat.zalo.me')}catch(e){log('Không gửi được sang tab Zalo: '+e.message)}}
 }
 run().catch(function(e){st.textContent='Lỗi: '+e.message;log('LỖI: '+e.message);window.__GB.state='error';window.__GB.error=e.message});
 })();
