@@ -52,6 +52,12 @@ svg text{fill:var(--muted);font-size:11px;font-family:var(--font)}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:9px 16px;border-radius:10px;font-size:.86rem;display:none;z-index:10}
 .load{padding:60px 0;text-align:center;color:var(--muted)}
 .empty{padding:18px;text-align:center;color:var(--muted);font-size:.86rem;background:var(--soft);border-radius:10px;margin-top:10px}
+.pop{display:none;position:absolute;right:0;top:44px;z-index:20;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;width:300px;box-shadow:0 10px 30px rgba(0,0,0,.15)}
+.pop.on{display:block}.pop label{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:.82rem;margin:6px 0}
+.pop input[type=color]{width:44px;height:28px;border:1px solid var(--line);border-radius:6px;padding:0;background:none}
+.relp{position:relative}
+textarea.msg{width:100%;min-height:330px;font:inherit;font-size:.86rem;line-height:1.5;border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--soft);color:var(--ink);resize:vertical}
+.rate{font-weight:700}.r-good{color:var(--ok)}.r-mid{color:#8A5300}.r-bad{color:var(--late)}
 .rule{font-size:.78rem;color:var(--muted);margin-top:16px;line-height:1.6}
 @media (max-width:1100px){.kpis{grid-template-columns:repeat(3,1fr)}.grid2{grid-template-columns:1fr}}
 @media (max-width:640px){.kpis{grid-template-columns:repeat(2,1fr)}}
@@ -69,6 +75,20 @@ svg text{fill:var(--muted);font-size:11px;font-family:var(--font)}
         <select id="fn"><option value="">Tất cả NCC</option></select>
         <select id="soon"><option value="1">Cảnh báo trước 1 ngày</option><option value="2" selected>Cảnh báo trước 2 ngày</option><option value="3">Cảnh báo trước 3 ngày</option></select>
         <button class="btn primary" id="xAll">Xuất Excel</button>
+        <span class="relp"><button class="btn" id="custBtn" aria-expanded="false">Tùy chỉnh giao diện</button>
+          <div class="pop" id="pop">
+            <label for="tFont">Font chữ <select id="tFont"><option value='"Be Vietnam Pro",system-ui,Arial,sans-serif'>Be Vietnam Pro</option><option value='Roboto,system-ui,Arial,sans-serif'>Roboto</option><option value='Arial,Helvetica,sans-serif'>Arial</option><option value='"Times New Roman",Times,serif'>Times New Roman</option></select></label>
+            <label for="tSize">Cỡ chữ <input type="range" id="tSize" min="13" max="18" step="1" value="15"></label>
+            <label for="tBg">Màu nền <input type="color" id="tBg" value="#F3F5F4"></label>
+            <label for="tCard">Màu khung <input type="color" id="tCard" value="#FFFFFF"></label>
+            <label for="tAc">Màu nhấn <input type="color" id="tAc" value="#0B6B5D"></label>
+            <label for="tLate">Màu quá hạn <input type="color" id="tLate" value="#C0392B"></label>
+            <label for="tSoon">Màu sắp trễ <input type="color" id="tSoon" value="#C77700"></label>
+            <label for="tDlate">Màu giao trễ <input type="color" id="tDlate" value="#7B3FA0"></label>
+            <label for="tOk">Màu đúng hạn <input type="color" id="tOk" value="#1F7A4D"></label>
+            <div class="grp" style="margin-top:10px"><button class="btn" id="tReset">Về mặc định</button><button class="btn primary" id="tSave">Lưu cho mọi máy</button></div>
+            <div class="sub" style="margin-top:6px">Giao diện lưu theo tài khoản quản trị, mở trang cảnh báo ở máy nào cũng giống nhau.</div>
+          </div></span>
       </div>
     </div>
     <section class="kpis" id="kpis"></section>
@@ -77,6 +97,12 @@ svg text{fill:var(--muted);font-size:11px;font-family:var(--font)}
       <section class="card"><h2>2. Đơn hàng phát sinh trễ theo NCC</h2><div class="sub">Bấm vào tên NCC hoặc con số để xem danh sách đơn.</div>
         <div id="chart"></div><div class="lg"><span><i style="background:var(--late)"></i>Chưa giao, đã quá hạn</span><span><i style="background:var(--dlate)"></i>Đã giao trễ</span><span><i style="background:var(--soon)"></i>Sắp trễ</span></div>
         <div class="scroll" style="max-height:none"><table id="nccT"></table></div></section>
+    </div>
+    <div class="grid2">
+      <section class="card"><h2>3. Đánh giá chất lượng dịch vụ</h2><div class="sub">Tính theo chứng từ đã đến hạn leadtime: đúng hạn / (đúng hạn + giao trễ + quá hạn chưa giao). Chứng từ huỷ, hoàn bill không tính.</div><div id="qual"></div></section>
+      <section class="card"><h2>4. Báo cáo cảnh báo leadtime theo đối tác</h2><div class="sub" id="msgSub"></div>
+        <textarea class="msg" id="msg" readonly></textarea>
+        <div class="grp" style="margin-top:8px"><button class="btn primary" id="msgCopy">Chép tin nhắn</button><button class="btn" id="xSoon">Xuất file tổng sắp trễ leadtime</button></div></section>
     </div>
     <section class="card" style="margin-top:12px">
       <h2>Danh sách đơn hàng</h2>
@@ -164,6 +190,7 @@ fetch(API+'?api=1&k='+encodeURIComponent(A)).then(function(r){return r.json()}).
     o.billList=Object.keys(o.bills);
     var live=o.billList.filter(function(b){return!isExcl((B[b]||[])[0])});
     o.cancel=o.billList.length>0&&live.length===0;
+    o.live=live.map(function(b){return{b:b,st:(B[b]||[])[0]||'Chưa có dữ liệu',done:pd((B[b]||[])[1]||'')}});
     var dd=live.map(function(b){return pd((B[b]||[])[1]||'')});
     o.done=live.length&&dd.every(Boolean)?new Date(Math.max.apply(null,dd)):null;
     o.st=live.map(function(b){return(B[b]||[])[0]||'Chưa có dữ liệu'}).filter(function(v,i,a){return a.indexOf(v)===i}).join(' · ')||(o.billList.length?'Huỷ / Hoàn bill':'Chưa có mã bill');
@@ -177,6 +204,7 @@ fetch(API+'?api=1&k='+encodeURIComponent(A)).then(function(r){return r.json()}).
     return o}).filter(function(o){return!o.cancel&&o.b});
   var ns=N.slice();$('fn').innerHTML='<option value="">Tất cả NCC</option>'+ns.map(function(n){return'<option>'+esc(n)+'</option>'}).join('');
   $('sub').textContent='Dữ liệu cập nhật lúc '+(D.SNAP||'')+' · Hôm nay '+fd(TODAY)+' · Chỉ dùng nội bộ, không gửi khách';
+  NORD=N.slice();applyTheme(D.THEME_C||{});initTheme(D.THEME_C||{});
   $('load').remove();$('app').style.display='';render();
 }).catch(function(){$('load').textContent='Không tải được dữ liệu. Tải lại trang để thử lại.'});
 
@@ -199,7 +227,7 @@ function render(){
     ['anylate','Tỷ lệ trễ',(judged?Math.round(lateAll/judged*1000)/10:0).toLocaleString('vi')+'%',lateAll.toLocaleString('vi')+' / '+judged.toLocaleString('vi')+' đơn có hạn','var(--late)'],
     ['na','Không có hạn / leadtime',c.na,'không đưa vào cảnh báo','var(--na)']];
   $('kpis').innerHTML=K.map(function(k){return'<div class="card kpi'+(state.f===k[0]?' on':'')+'" data-k="'+k[0]+'" style="--c:'+k[4]+'" title="Bấm để xem danh sách"><div class="l">'+k[1]+'</div><div class="n">'+(typeof k[2]==='number'?k[2].toLocaleString('vi'):k[2])+'</div><div class="s">'+esc(k[3])+'</div></div>'}).join('');
-  soonBox(RN,soon);nccBox(R);detail();
+  soonBox(RN,soon);nccBox(RN);qualBox(RN);msgBox(RN);detail();
 }
 function unitTxt(o){return o.krf?(Object.keys(o.dos).join(', ')||'(chưa có DO)'):o.po}
 function soonBox(R,soon){
@@ -230,6 +258,56 @@ function nccBox(R){
    +L.map(function(x){var r=x.j?Math.round((x.late+x.dlate)/x.j*1000)/10:0;return'<tr><td class="lk" data-ncc="'+esc(x.n)+'" data-nf="" style="font-weight:600;white-space:nowrap">'+esc(x.n)+(x.n===KRF?' <span class="sub">(leadtime HĐ)</span>':'')+'</td>'+cell(x,'',x.j)+cell(x,'late',x.late,'p-late')+cell(x,'dlate',x.dlate,'p-dlate')
     +'<td class="num">'+(x.j?'<span class="pill '+(r>0?'p-late':'p-ok')+'">'+r.toLocaleString('vi')+'%</span>':'—')+'</td><td class="num">'+(x.nd?(Math.round(x.sd/x.nd*10)/10).toLocaleString('vi')+' ngày':'—')+'</td><td class="num">'+(x.mx?x.mx+' ngày':'—')+'</td>'+cell(x,'soon',x.soon,'p-soon')+'</tr>'}).join('')+'</tbody>';
 }
+/* ---------- Theo chứng từ (mỗi mã bill còn hiệu lực = 1 chứng từ, hạn leadtime theo PO/DO của nó) ---------- */
+var NORD=[];
+function billUnits(R){
+  var U=[];R.forEach(function(o){(o.live||[]).forEach(function(x){var u={o:o,b:x.b,st:x.st,done:x.done,due:o.due};
+    if(!o.due){u.k='na';u.d=null}
+    else if(x.done){u.d=Math.round((x.done-o.due)/DAY);u.k=u.d>0?'dlate':'ok'}
+    else{u.d=Math.round((TODAY-o.due)/DAY);u.k=u.d>0?'late':u.d===0?'today':'open'}
+    U.push(u)})});return U;
+}
+function nccStats(U){
+  var g={};U.forEach(function(u){var n=u.o.ncc,x=g[n]||(g[n]={n:n,d2:0,d1:0,d0:0,late:0,dlate:0,ok:0,kt:{}});
+    if(u.k==='open'&&u.d===-2)x.d2++;if(u.k==='open'&&u.d===-1)x.d1++;if(u.k==='today')x.d0++;
+    if(u.k==='late')x.late++;if(u.k==='dlate')x.dlate++;if(u.k==='ok')x.ok++;
+    if(u.k==='late'||u.k==='dlate'||u.k==='ok'){var kn=u.o.ktt||'Chưa xác định kho',t=x.kt[kn]||(x.kt[kn]={n:kn,due:0,bad:0});t.due++;if(u.k!=='ok')t.bad++}});
+  return Object.values(g).map(function(x){x.due=x.ok+x.dlate+x.late;x.q=x.due?Math.round(x.ok/x.due*1000)/10:null;x.bad=x.late+x.dlate;
+    var K=Object.values(x.kt).filter(function(t){return t.bad>0}).sort(function(a,b){return b.bad-a.bad||(b.bad/b.due)-(a.bad/a.due)});
+    x.kts=Object.values(x.kt).sort(function(a,b){return b.bad-a.bad||b.due-a.due});x.top=K[0]||null;return x})
+   .sort(function(a,b){var ia=NORD.indexOf(a.n),ib=NORD.indexOf(b.n);return(ia<0?99:ia)-(ib<0?99:ib)});
+}
+function pct(v){return v==null?'—':v.toLocaleString('vi')+'%'}
+function rateCls(v){return v==null?'':v>=98?'r-good':v>=95?'r-mid':'r-bad'}
+function rateTxt(v){return v==null?'Chưa có chứng từ đến hạn':v>=98?'Tốt':v>=95?'Đạt':'Cần cải thiện'}
+function topTxt(x){return x.top?x.top.n+' ('+x.top.bad+'/'+x.bad+' chứng từ trễ, '+Math.round(x.top.bad/x.bad*100)+'%)':'Không có kho phát sinh trễ'}
+function qualBox(R){
+  var S=nccStats(billUnits(R));window._QS=S;
+  if(!S.length){$('qual').innerHTML='<div class="empty">Chưa có dữ liệu.</div>';return}
+  var h='<div class="scroll" style="max-height:none"><table><thead><tr><th>NCC</th><th class="num">CT đến hạn</th><th class="num">Đúng hạn</th><th class="num">Giao trễ</th><th class="num">Quá hạn chưa giao</th><th class="num">% đúng leadtime</th><th>Đánh giá</th></tr></thead><tbody>'
+   +S.map(function(x){return'<tr><td class="lk" data-ncc="'+esc(x.n)+'" data-nf="" style="font-weight:600;white-space:nowrap">'+esc(x.n)+'</td><td class="num">'+x.due+'</td><td class="num">'+x.ok+'</td><td class="num">'+(x.dlate?'<span class="pill p-dlate">'+x.dlate+'</span>':'')+'</td><td class="num">'+(x.late?'<span class="pill p-late">'+x.late+'</span>':'')+'</td><td class="num rate '+rateCls(x.q)+'">'+pct(x.q)+'</td><td class="rate '+rateCls(x.q)+'">'+rateTxt(x.q)+'</td></tr>'}).join('')+'</tbody></table></div>';
+  // Kho trung tâm phát cuối: chi tiết khi chọn 1 NCC, còn lại hiện kho cần theo dõi của từng NCC
+  if(state.ncc&&S[0]){h+='<h3 style="margin:14px 0 4px;font-size:.92rem">Kho trung tâm phát cuối · '+esc(S[0].n)+'</h3><div class="scroll" style="max-height:300px"><table><thead><tr><th>Kho TT phát cuối</th><th class="num">CT đến hạn</th><th class="num">CT trễ</th><th class="num">% đúng leadtime</th><th class="num">% số CT trễ của NCC</th></tr></thead><tbody>'
+    +S[0].kts.map(function(t){var q=Math.round((t.due-t.bad)/t.due*1000)/10;return'<tr><td>'+esc(t.n)+'</td><td class="num">'+t.due+'</td><td class="num">'+(t.bad?'<span class="pill p-late">'+t.bad+'</span>':'')+'</td><td class="num rate '+rateCls(q)+'">'+pct(q)+'</td><td class="num">'+(S[0].bad?Math.round(t.bad/S[0].bad*100)+'%':'—')+'</td></tr>'}).join('')+'</tbody></table></div>'}
+  else h+='<h3 style="margin:14px 0 4px;font-size:.92rem">Kho trung tâm phát cuối cần theo dõi</h3><table><tbody>'+S.map(function(x){return'<tr><td style="font-weight:600;white-space:nowrap">'+esc(x.n)+'</td><td>'+esc(topTxt(x))+'</td></tr>'}).join('')+'</tbody></table>';
+  $('qual').innerHTML=h;
+}
+function msgBox(R){
+  var S=nccStats(billUnits(R)),t=fd(TODAY);
+  var lines=['Em Chào Anh/Chị.','Đại Diện Kho Vận Miền Hồ Chí Minh em gửi Anh/Chị cảnh báo đơn trễ LeadTime'];
+  S.forEach(function(x,i){lines.push((i+1)+'/ Đối tác '+x.n+' :',
+    '* Chứng từ còn 2 ngày đến LeadTime : '+x.d2+' chứng từ',
+    '* Chứng từ còn 1 ngày đến LeadTime : '+x.d1+' chứng từ',
+    '* Chứng từ đến hạn LeadTime trong hôm nay ('+t+') : '+x.d0+' chứng từ',
+    '* Chứng từ đã trễ LeadTime : '+x.late+' chứng từ',
+    '* Đánh giá chất lượng dịch vụ : '+(x.q==null?'chưa có chứng từ đến hạn':pct(x.q)+' (tỉ lệ đúng LeadTime)'),
+    '* Kho trung tâm phát cuối cần theo dõi : '+(x.top?x.top.n:'không có'),'')});
+  lines.push('Trân Trọng.');
+  $('msg').value=lines.join('\n');
+  $('msgSub').textContent=(state.ncc?'Đối tác '+state.ncc:'Tất cả '+S.length+' đối tác')+' · tính theo chứng từ · kỳ: '+(state.per==='all'?'toàn bộ':'30 ngày booking gần nhất')+'. "Đã trễ" = chưa giao, đã quá hạn leadtime.';
+}
+function soonRows(R){return billUnits(R).filter(function(u){return u.k==='late'||u.k==='today'||(u.k==='open'&&u.d>=-2)})
+  .sort(function(a,b){return(a.due-b.due)||a.o.ncc.localeCompare(b.o.ncc)})}
 var COLS=[['NCC',function(o){return o.ncc}],['Mã PO',function(o){return Object.keys(o.pos).join(', ')}],['DO',function(o){return Object.keys(o.dos).join(', ')}],['Mã bill',function(o){return o.billList.join(', ')}],
   ['Ngày booking',function(o){return fd(o.b)}],['Ngày lấy hàng',function(o){return fd(o.p)}],['Căn cứ hạn giao',function(o){return o.basis}],['Hạn giao',function(o){return fd(o.due)}],
   ['Tỉnh nhận',function(o){return o.prov}],['Kho TT phát cuối',function(o){return o.ktt}],['Trạng thái vận chuyển',function(o){return o.st}],['Ngày hoàn tất',function(o){return fd(o.done)}],
@@ -264,6 +342,21 @@ document.addEventListener('click',function(e){
 var tip=$('tip');
 document.addEventListener('mousemove',function(e){var t=e.target.dataset&&e.target.dataset.tip;if(!t){tip.style.display='none';return}tip.textContent=t;tip.style.display='block';tip.style.left=Math.max(8,Math.min(e.clientX+12,innerWidth-tip.offsetWidth-8))+'px';tip.style.top=(e.clientY-32)+'px'});
 
+// ---- Giao diện (lưu trên Apps Script theo tài khoản quản trị -> mọi máy giống nhau)
+var TV=[['tBg','bg','--bg'],['tCard','card','--card'],['tAc','ac','--accent'],['tLate','bad','--late'],['tSoon','wait','--soon'],['tDlate','c1','--dlate'],['tOk','ok','--ok']];
+function applyTheme(T){var r=document.documentElement.style;TV.forEach(function(v){if(T[v[1]])r.setProperty(v[2],T[v[1]]);else r.removeProperty(v[2])});
+  if(T.font)r.setProperty('--font',T.font);else r.removeProperty('--font');document.body.style.fontSize=T.size?T.size+'px':''}
+function initTheme(T){TV.forEach(function(v){if(T[v[1]])$(v[0]).value=T[v[1]]});if(T.font)$('tFont').value=T.font;if(T.size)$('tSize').value=T.size}
+function curTheme(){var T={};TV.forEach(function(v){T[v[1]]=$(v[0]).value});T.font=$('tFont').value;T.size=+$('tSize').value;return T}
+['tFont','tSize'].concat(TV.map(function(v){return v[0]})).forEach(function(id){$(id).addEventListener('input',function(){applyTheme(curTheme())})});
+$('custBtn').addEventListener('click',function(e){e.stopPropagation();var p=$('pop');p.classList.toggle('on');this.setAttribute('aria-expanded',p.classList.contains('on'))});
+$('pop').addEventListener('click',function(e){e.stopPropagation()});
+document.addEventListener('click',function(){$('pop').classList.remove('on')});
+function saveTheme(obj,msg){fetch(API+'?api=1&k='+encodeURIComponent(A)+'&scope=canhbao&theme='+encodeURIComponent(JSON.stringify(obj))).then(function(r){return r.json()}).then(function(r){toast(r&&r.ok!==false?msg:'Không lưu được: '+((r&&r.error)||''))}).catch(function(){toast('Không lưu được, thử lại.')})}
+$('tSave').addEventListener('click',function(){saveTheme(curTheme(),'Đã lưu giao diện cho mọi máy')});
+$('tReset').addEventListener('click',function(){applyTheme({});[['tBg','#F3F5F4'],['tCard','#FFFFFF'],['tAc','#0B6B5D'],['tLate','#C0392B'],['tSoon','#C77700'],['tDlate','#7B3FA0'],['tOk','#1F7A4D']].forEach(function(v){$(v[0]).value=v[1]});$('tSize').value=15;$('tFont').selectedIndex=0;saveTheme({reset:1},'Đã về giao diện mặc định')});
+$('msgCopy').addEventListener('click',function(){var t=$('msg');(navigator.clipboard?navigator.clipboard.writeText(t.value):Promise.reject()).then(function(){toast('Đã chép tin nhắn')}).catch(function(){t.select();document.execCommand('copy');toast('Đã chép tin nhắn')})});
+
 // ---- Excel
 function toast(t){var x=$('toast');x.textContent=t;x.style.display='block';clearTimeout(x._t);x._t=setTimeout(function(){x.style.display='none'},3500)}
 function needXLSX(){return window.XLSX?Promise.resolve():new Promise(function(ok,no){var s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';s.onload=ok;s.onerror=no;document.head.appendChild(s)})}
@@ -279,6 +372,19 @@ $('xAll').addEventListener('click',function(){save('Canh_bao_giao_hang_'+stamp()
   XLSX.utils.book_append_sheet(wb,sheetOf(R.filter(function(o){return o.k==='today'||o.k==='soon'}).sort(function(a,b){return a.due-b.due})),'Sắp trễ');
   XLSX.utils.book_append_sheet(wb,sheetOf(R.filter(function(o){return o.k==='dlate'})),'Đã giao trễ');
   XLSX.utils.book_append_sheet(wb,sheetOf(R),'Toàn bộ')})});
+$('xSoon').addEventListener('click',function(){save('Tong_sap_tre_leadtime_'+stamp()+'.xlsx',function(wb){
+  var R=ALL.filter(inPer).filter(function(o){return!state.ncc||o.ncc===state.ncc}),S=nccStats(billUnits(R));
+  var sum=[['TỔNG HỢP CẢNH BÁO TRỄ LEADTIME THEO ĐỐI TÁC (tính theo chứng từ)'],['Ngày',fd(TODAY)],['Kỳ',state.per==='all'?'Toàn bộ':'30 ngày booking gần nhất'],[],
+    ['Đối tác','Còn 2 ngày đến LT','Còn 1 ngày đến LT','Đến hạn hôm nay','Đã trễ LT (chưa giao)','Giao trễ','Đúng hạn','CT đã đến hạn','% đúng leadtime','Đánh giá','Kho TT phát cuối cần theo dõi']]
+    .concat(S.map(function(x){return[x.n,x.d2,x.d1,x.d0,x.late,x.dlate,x.ok,x.due,x.q==null?'':x.q/100,rateTxt(x.q),topTxt(x)]}));
+  var ws=XLSX.utils.aoa_to_sheet(sum);ws['!cols']=[{wch:18},{wch:12},{wch:12},{wch:12},{wch:14},{wch:10},{wch:10},{wch:12},{wch:12},{wch:14},{wch:48}];
+  for(var i=5;i<sum.length;i++){var c=ws['I'+(i+1)];if(c&&c.v!=='')c.z='0.0%'}
+  XLSX.utils.book_append_sheet(wb,ws,'Tổng hợp');
+  var L=soonRows(R),grp=function(u){return u.k==='late'?'Đã trễ LT':u.k==='today'?'Đến hạn hôm nay':'Còn '+(-u.d)+' ngày'};
+  var a=[['Đối tác','Mã chứng từ (bill)','Mã PO','DO','Ngày lấy hàng','Căn cứ hạn','Hạn leadtime','Nhóm cảnh báo','Số ngày trễ (+) / còn lại (-)','Tỉnh nhận','Kho TT phát cuối','Trạng thái chứng từ']]
+    .concat(L.map(function(u){var o=u.o;return[o.ncc,u.b,Object.keys(o.pos).join(', '),Object.keys(o.dos).join(', '),fd(o.p),o.basis,fd(u.due),grp(u),u.d,o.prov,o.ktt,u.st]}));
+  var w2=XLSX.utils.aoa_to_sheet(a);w2['!cols']=[{wch:16},{wch:22},{wch:20},{wch:16},{wch:12},{wch:20},{wch:12},{wch:16},{wch:12},{wch:18},{wch:34},{wch:28}];w2['!autofilter']={ref:'A1:L'+a.length};
+  XLSX.utils.book_append_sheet(wb,w2,'Chi tiết sắp trễ - trễ')})});
 $('xView').addEventListener('click',function(){save('Canh_bao_dang_loc_'+stamp()+'.xlsx',function(wb){XLSX.utils.book_append_sheet(wb,sheetOf(VIEW),'Danh sách')})});
 })();
 </script>

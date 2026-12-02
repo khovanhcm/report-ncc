@@ -743,7 +743,7 @@ function saveTheme_(token, raw, scope) {
   if (+t.size >= 12 && +t.size <= 20) out.size = +t.size;
   if (typeof t.font === 'string' && t.font.length < 120 && !/[<>{};]/.test(t.font)) out.font = t.font;
   // scope=karofi: giao diện riêng của trang báo cáo KAROFI, không ảnh hưởng link các NCC khác
-  var key = scope === 'karofi' ? 'THEME_KAROFI' : 'THEME';
+  var key = scope === 'karofi' ? 'THEME_KAROFI' : scope === 'canhbao' ? 'THEME_CANHBAO' : 'THEME';  // canhbao: giao diện trang cảnh báo nội bộ
   if (t.reset) PropertiesService.getScriptProperties().deleteProperty(key);
   else PropertiesService.getScriptProperties().setProperty(key, JSON.stringify(out));
   return { ok: true, theme: t.reset ? {} : out };
@@ -755,6 +755,7 @@ function withTheme_(json) {
   var P = PropertiesService.getScriptProperties(), t = P.getProperty('THEME'), tk = P.getProperty('THEME_KAROFI'), add = '';
   if (t) add += ',"THEME":' + t;
   if (tk) add += ',"THEME_K":' + tk;
+  var tc = P.getProperty('THEME_CANHBAO'); if (tc) add += ',"THEME_C":' + tc;
   return add ? json.slice(0, -1) + add + '}' : json;
 }
 
