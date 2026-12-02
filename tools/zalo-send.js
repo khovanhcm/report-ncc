@@ -1,0 +1,60 @@
+/* Gửi báo cáo NCC trong chat.zalo.me (đã đăng nhập).
+ * Báo cáo do trang guibaocao/?relay=1 dựng sẵn và gửi lên trạm Apps Script; Zalo chỉ cho nhúng khung *.google.com nên lấy qua khung relay.
+ *   await __zaloLoad()        -> số báo cáo nhận được (window.__ZR.items)
+ *   await __zaloStage(i)      -> dán ảnh + Excel + tin nhắn của báo cáo i vào ô chat đang mở
+ *   __zaloSend()              -> bấm nút Gửi
+ *   __zaloChat()              -> tên cuộc trò chuyện đang mở
+ */
+(function () {
+  var EXEC = 'https://script.google.com/macros/s/AKfycbzRAMaclrPMA6xTRAS0ber2mcQk9YmSr3Fcre-MO2cbpNquWsgleVTP1Hh3Pzome1-R/exec';
+  var K = '259aed26d00a472a';
+  var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+  window.__zaloLoad = function () {
+    return new Promise(function (res, rej) {
+      window.__ZR = null;
+      var on = function (e) {
+        if (e.data && e.data.type === 'ncc-relay' && /\.googleusercontent\.com$/.test(e.origin)) {
+          window.removeEventListener('message', on); window.__ZR = e.data.data;
+          if (!e.data.data.ok) return rej(new Error(e.data.data.error || 'relay lỗi'));
+          res(e.data.data.items.length);
+        }
+      };
+      window.addEventListener('message', on);
+      var o = document.getElementById('__rly'); if (o) o.remove();
+      var f = document.createElement('iframe'); f.id = '__rly';
+      f.style.cssText = 'position:fixed;left:-3000px;top:0;width:10px;height:10px';
+      f.src = EXEC + '?relay=1&k=' + K + '&_=' + Date.now();
+      document.body.appendChild(f);
+      setTimeout(function () { rej(new Error('Không nhận được báo cáo từ trạm relay (quá 60 giây)')); }, 60000);
+    });
+  };
+  var toFile = function (b64, name, type) {
+    var s = atob(b64), u = new Uint8Array(s.length);
+    for (var i = 0; i < s.length; i++) u[i] = s.charCodeAt(i);
+    return new File([u], name, { type: type });
+  };
+  window.__zaloChat = function () {
+    var h = document.querySelector('.header-title, .main-header .title, [class*="header"] [class*="title"]');
+    return h ? h.textContent.trim() : '';
+  };
+  window.__zaloStage = async function (i) {
+    var it = window.__ZR.items[i], ed = document.getElementById('richInput');
+    if (!ed) throw new Error('Chưa mở cuộc trò chuyện');
+    ed.focus();
+    var dt = new DataTransfer();
+    dt.items.add(toFile(it.img, it.imgName, 'image/png'));
+    if (it.xlsx) dt.items.add(toFile(it.xlsx, it.xlsxName, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'));
+    ed.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+    await sleep(1500);
+    var dt2 = new DataTransfer(); dt2.setData('text/plain', it.text);
+    ed = document.getElementById('richInput'); ed.focus();
+    ed.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt2, bubbles: true, cancelable: true }));
+    await sleep(1200);
+    return { ncc: it.ncc, files: it.xlsx ? 2 : 1, textOk: (document.getElementById('richInput').innerText || '').indexOf(it.ncc) >= 0 };
+  };
+  window.__zaloSend = function () {
+    var b = document.querySelector('.send-msg-btn');
+    if (!b) throw new Error('Không thấy nút Gửi');
+    b.click(); return true;
+  };
+})();
