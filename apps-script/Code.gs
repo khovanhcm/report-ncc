@@ -384,6 +384,9 @@ function billImport_(b) {
     var sl = SpreadsheetApp.getActive().getSheetByName(SHEET_LINK), lr = sl ? sl.getLastRow() : 0;
     var L = lr >= 4 ? sl.getRange(4, 1, lr - 3, 2).getDisplayValues().filter(function (r) { return r[0] && r[1]; })
       .map(function (r) { return { ncc: r[0].trim(), k: r[1].trim() }; }) : [];
+    var s7 = null, G = {}; try { s7 = sheetByPrefix_('7.'); } catch (e7) {}  // nhóm Zalo theo NCC (sheet 7)
+    if (s7 && s7.getLastRow() > 1) s7.getRange(2, 1, s7.getLastRow() - 1, 2).getDisplayValues().forEach(function (r) { if (r[0] && r[1]) G[r[0].trim().toUpperCase()] = r[1].trim(); });
+    L.forEach(function (x) { x.group = G[x.ncc.toUpperCase()] || ''; });
     return { ok: true, links: L, last: JSON.parse(P.getProperty('LAST_BILL_IMPORT') || 'null') };
   }
   var lock = LockService.getScriptLock();

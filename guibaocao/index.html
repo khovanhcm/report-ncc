@@ -53,7 +53,9 @@ function unfinished(D){
     o.n++;if(r[4])o.bills.add(r[4]);if(r[1]&&(!o.p||mk(r[1])<mk(o.p)))o.p=r[1];if(b<o.bd){o.bd=b;o.b=r[0]}
     if(!o.ktt&&r[7]>=0)o.ktt=DI[r[7]];if(!o.prov&&r[8]>=0)o.prov=DI[r[8]];});
   var out={};
+  var fin=function(x){var s=String((B[x]&&B[x][0])||'').trim();return /^6\b/.test(s)||/^(Huỷ|Hủy)/i.test(s)};  // hoàn bill / huỷ: không tính chưa hoàn tất
   map.forEach(function(o){var bl=Array.from(o.bills);if(bl.some(function(x){return (B[x]||[])[1]}))return;
+    if(bl.length&&bl.every(fin))return;
     (out[o.ncc]=out[o.ncc]||[]).push([o.po,o.b,o.p,o.han,bl.join(', ')||'Chưa có mã bill',bl.map(function(x){return (B[x]&&B[x][0])||'Chưa có dữ liệu'}).join(' · ')||'Chưa có mã bill',o.kho||o.addr,o.prov,o.ktt,o.n]);});
   Object.keys(out).forEach(function(k){out[k].sort(function(a,b){return (mk(a[1])||0)-(mk(b[1])||0)||String(a[0]).localeCompare(b[0])})});
   return out;
@@ -128,18 +130,19 @@ async function shot(f,ncc){
 }
 function message(ncc,k,s){
   var K=s.K||{},bk=K['PO đã booking']||0,nh=K['PO đã nhận']||0,gi=K['PO đã giao']||0,tc=K['Tổng chứng từ']||0;
-  var ht=(/Hoàn tất giao hàng\s*(\d+)/.exec(s.prov)||[0,0])[1]*1;
+  var cnt=function(re){return ((re.exec(s.prov)||[0,0])[1])*1};
+  var ht=cnt(/Hoàn tất giao hàng\s*(\d+)/),hb=cnt(/Hoàn bill\s*(\d+)/),hu=cnt(/Huỷ không giao\s*(\d+)/);
   var m=/(\d{2}\/\d{2}\/\d{4})\s*đến\s*(\d{2}\/\d{2}\/\d{4})/.exec(s.range)||['','',''];
   return 'Kính gửi Quý đối tác '+ncc+'\nDịch vụ Kho vận gửi báo cáo đơn hàng 30 ngày gần nhất, từ '+m[1]+' đến '+m[2]+':\n'
     +'- PO đã booking: '+bk+'\n- PO đã nhận: '+nh+'\n- PO đã giao: '+gi+'\n- Tổng chứng từ: '+tc+'\n'
-    +'- Chứng từ hoàn tất giao hàng: '+ht+'\n- Chứng từ chưa hoàn tất giao hàng: '+(tc-ht)+'\n'
+    +'- Chứng từ hoàn tất giao hàng: '+ht+'\n- Chứng từ hoàn bill: '+hb+'\n'+(hu?'- Chứng từ huỷ không giao: '+hu+'\n':'')+'- Chứng từ chưa hoàn tất giao hàng: '+(tc-ht-hb-hu)+'\n'
     +'Chi tiết từng PO và tra cứu vận đơn:\nLink : https://khovanhcm.github.io/report-ncc/?k='+k+'\nTrân Trọng :';
 }
 function show(it){
   var div=document.createElement('div');div.className='item';
   var u=URL.createObjectURL(it.img);
   div.innerHTML='<div><img alt=""></div><div><b></b><pre></pre><div class="dl"></div></div>';
-  div.querySelector('img').src=u;div.querySelector('b').textContent=it.ncc;div.querySelector('pre').textContent=it.text;
+  div.querySelector('img').src=u;div.querySelector('b').textContent=it.ncc+'  →  Nhóm Zalo: '+(it.group||'(chưa khai báo ở sheet 7)');div.querySelector('pre').textContent=it.text;
   var dl=div.querySelector('.dl');
   [it.img,it.xlsx].filter(Boolean).forEach(function(f){var a=document.createElement('a');a.className='btn';a.href=URL.createObjectURL(f);a.download=f.name;a.textContent='Tải '+f.name;dl.appendChild(a)});
   var c=document.createElement('button');c.className='btn';c.textContent='Chép tin nhắn';c.onclick=function(){navigator.clipboard.writeText(it.text)};dl.appendChild(c);
@@ -161,7 +164,7 @@ async function run(){
       var f=await frameFor(x.k),s=await shot(f,x.ncc);f.remove();
       var rows=U[x.ncc]||[],xl=null;
       if(NO_EXCEL.indexOf(x.ncc)<0&&rows.length)xl=await excel(x.ncc,rows,D.SNAP);
-      var it={ncc:x.ncc,k:x.k,text:message(x.ncc,x.k,s),img:s.img,xlsx:xl,po:rows.length};
+      var it={ncc:x.ncc,k:x.k,group:x.group||'',text:message(x.ncc,x.k,s),img:s.img,xlsx:xl,po:rows.length};
       window.__GB.items.push(it);show(it);log(x.ncc+': ảnh OK'+(xl?', Excel '+rows.length+' PO':', không có Excel'));
     }catch(e){log(x.ncc+': LỖI '+e.message);window.__GB.items.push({ncc:x.ncc,error:e.message})}
   }
@@ -171,7 +174,7 @@ async function run(){
     var r0=await post({op:'relayBegin'});if(!r0.ok)throw new Error(r0.error||'relayBegin lỗi');
     var ok=window.__GB.items.filter(function(i){return !i.error});
     for(var j=0;j<ok.length;j++){var it=ok[j];
-      var r=await post({op:'relayPut',i:j,item:{ncc:it.ncc,text:it.text,po:it.po,snap:D.SNAP,img:await b64(it.img),imgName:it.img.name,xlsx:await b64(it.xlsx),xlsxName:it.xlsx?it.xlsx.name:''}});
+      var r=await post({op:'relayPut',i:j,item:{ncc:it.ncc,group:it.group,text:it.text,po:it.po,snap:D.SNAP,img:await b64(it.img),imgName:it.img.name,xlsx:await b64(it.xlsx),xlsxName:it.xlsx?it.xlsx.name:''}});
       if(!r.ok)throw new Error('relayPut '+it.ncc+': '+(r.error||'lỗi'));}
     window.__GB.relay=ok.length;log('Đã chuyển '+ok.length+' báo cáo sang trạm gửi Zalo');
   }
