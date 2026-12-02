@@ -32,7 +32,8 @@ main{padding:16px 20px;max-width:1200px}
 var EXEC='https://script.google.com/macros/s/AKfycbzRAMaclrPMA6xTRAS0ber2mcQk9YmSr3Fcre-MO2cbpNquWsgleVTP1Hh3Pzome1-R/exec';
 var Q=new URLSearchParams(location.search),A=Q.get('a')||'';
 var H2I='https://cdn.jsdelivr.net/npm/html-to-image@1.11.11/dist/html-to-image.js';
-var NO_EXCEL=['KAROFI'];   // KAROFI không gửi file Excel PO chưa hoàn tất
+var NO_EXCEL=['KAROFI'];
+var NOTE=(new URLSearchParams(location.search).get('note')||'').trim();  // lưu ý thêm 1 lần (tham số ?note=)   // KAROFI không gửi file Excel PO chưa hoàn tất
 var logEl=document.getElementById('log'),st=document.getElementById('st');
 function log(s){logEl.textContent+=s+'\n';logEl.scrollTop=1e9;}
 window.__GB={state:'running',items:[],log:log};
@@ -136,7 +137,7 @@ function message(ncc,k,s){
   return 'Kính gửi Quý đối tác '+ncc+'\nDịch vụ Kho vận gửi báo cáo đơn hàng 30 ngày gần nhất, từ '+m[1]+' đến '+m[2]+':\n'
     +'- PO đã booking: '+bk+'\n- PO đã nhận: '+nh+'\n- PO đã giao: '+gi+'\n- Tổng chứng từ: '+tc+'\n'
     +'- Chứng từ hoàn tất giao hàng: '+ht+'\n- Chứng từ hoàn bill: '+hb+'\n'+(hu?'- Chứng từ huỷ không giao: '+hu+'\n':'')+'- Chứng từ chưa hoàn tất giao hàng: '+(tc-ht-hb-hu)+'\n'
-    +'Chi tiết từng PO và tra cứu vận đơn:\nLink : https://khovanhcm.github.io/report-ncc/?k='+k+'\nTrân Trọng :';
+    +'Chi tiết từng PO và tra cứu vận đơn:\nLink : https://khovanhcm.github.io/report-ncc/?k='+k+'\n'+(NOTE?NOTE+'\n':'')+'Trân Trọng :';
 }
 function show(it){
   var div=document.createElement('div');div.className='item';

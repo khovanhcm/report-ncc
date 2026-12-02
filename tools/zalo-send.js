@@ -57,4 +57,25 @@
     if (!b) throw new Error('Không thấy nút Gửi');
     b.click(); return true;
   };
+
+  /** Mở cuộc trò chuyện/nhóm theo đúng tên (tìm trong ô Tìm kiếm). Trả về true nếu mở đúng. */
+  window.__zaloOpen = async function (name) {
+    var norm = function (t) { return String(t || '').replace(/\s+/g, ' ').trim().toLowerCase(); };
+    var inp = document.getElementById('contact-search-input');
+    if (!inp) { var back = document.querySelector('[icon="arrow-left"], .back-btn'); if (back) back.click(); await sleep(800); inp = document.getElementById('contact-search-input'); }
+    if (!inp) throw new Error('Không thấy ô tìm kiếm Zalo');
+    inp.focus(); inp.click();
+    var set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    set.call(inp, name); inp.dispatchEvent(new Event('input', { bubbles: true }));
+    for (var t = 0; t < 12; t++) {
+      await sleep(700);
+      var hit = Array.from(document.querySelectorAll('div,span')).filter(function (e) { return e.children.length === 0 && norm(e.textContent) === norm(name) && e.getBoundingClientRect().height > 0 && e !== inp; })[0];
+      if (hit) {
+        (hit.closest('[class*="item"], [class*="conv"], [class*="row"]') || hit).click();
+        await sleep(1500);
+        return norm(window.__zaloChat()) === norm(name);
+      }
+    }
+    return false;
+  };
 })();
