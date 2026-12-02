@@ -51,7 +51,7 @@ td{padding:7px 8px;border-bottom:1px solid var(--line);white-space:nowrap;max-wi
 <div class="wrap">
   <div class="eyebrow">Quản trị · Kho vận Hồ Chí Minh</div>
   <h1>Cập nhật data chứng từ vận chuyển</h1>
-  <div class="sub">Nhập file Excel xuất từ hệ thống vận chuyển. Data cũ ở sheet "3.DATA BILL GIAO HÀNG" sẽ được xoá và thay bằng data trong file, sau đó báo cáo các NCC tự làm mới.</div>
+  <div class="sub">Nhập file Excel xuất từ hệ thống vận chuyển. Data được cộng dồn vào sheet "3.DATA BILL GIAO HÀNG": bill trong file thay dòng cũ cùng mã, bill mới được thêm, bill cũ đã hoàn tất được giữ nguyên. Sau đó báo cáo các NCC tự làm mới. (Hằng ngày hệ thống đã tự cập nhật bill chưa hoàn tất từ logistic.thegioididong.com.)</div>
 
   <section class="card" id="cur"><h2>Data hiện tại</h2><div class="sub" id="curSub">Đang kiểm tra…</div>
     <div class="stats" id="curStats"></div></section>
@@ -72,7 +72,7 @@ td{padding:7px 8px;border-bottom:1px solid var(--line);white-space:nowrap;max-wi
     <div class="sub" style="margin-top:12px;font-weight:600">Xem trước 10 dòng đầu (các cột chính)</div>
     <div class="scroll"><table id="pvTb"></table></div>
     <div class="act">
-      <label><input type="checkbox" id="agree"> Tôi đồng ý xoá toàn bộ data cũ của Sheet 3 và thay bằng file này</label>
+      <label><input type="checkbox" id="agree"> Tôi đồng ý cập nhật Sheet 3 bằng file này</label>
       <div style="display:flex;gap:8px"><button class="btn" id="cancel">Chọn file khác</button><button class="btn danger" id="go" disabled>Xoá data cũ &amp; cập nhật</button></div>
     </div>
     <div class="hide" id="run"><div class="prog"><i id="bar"></i></div><div class="sub" id="runTxt" style="margin-top:6px"></div></div>
@@ -192,7 +192,7 @@ $('go').addEventListener('click',function(){
   post({op:'begin',header:D.header,total:N,dateCols:D.dateCols}).then(chk).then(function next(){
     if(sent>=N)return null;var part=D.rows.slice(sent,sent+CH),st=sent;
     return post({op:'chunk',header:D.header,start:st,rows:part}).then(chk).then(function(){sent+=part.length;prog('Đã gửi '+sent.toLocaleString('vi')+' / '+N.toLocaleString('vi')+' dòng…',5+sent/N*80);return next()});
-  }).then(function(){prog('Đang xoá data cũ và thay bằng data mới trên Sheet 3…',90);
+  }).then(function(){prog('Đang cập nhật (cộng dồn) data mới vào Sheet 3…',90);
     return post({op:'commit',header:D.header,total:N,file:D.file}).then(chk)
   }).then(function(r){prog('Hoàn tất',100);
     $('done').innerHTML='<div class="msg ok"><b>Đã cập nhật '+r.rows.toLocaleString('vi')+' dòng chứng từ vào Sheet 3.</b> Báo cáo các NCC đang tự làm mới, khoảng 2 phút nữa link khách sẽ hiện data mới.</div>';
